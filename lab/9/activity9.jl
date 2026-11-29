@@ -66,7 +66,7 @@ let
 </header>
 """)
     introduction = md"""
-# Activity 9: Test a 2× accelerated 2D sequence using regularized reconstruction
+# Activity 9: Test a 4× accelerated 2D sequence using regularized reconstruction
 
 **Scanner laboratory · December 4, 2026 · Cima.X (3T3), Lucas Center**
 """
