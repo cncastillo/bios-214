@@ -68,7 +68,7 @@ HTML("""
 
 # ╔═╡ 25bda5b8-dbd6-11f1-a8a1-5b411ca021eb
 md"""
-# Activity 8: Build and validate a 2× accelerated 2D sequence
+# Activity 8: Build and validate a 4× accelerated 2D sequence
 """
 
 # ╔═╡ e9ce9e6f-2a26-46b6-a135-7c5077f7a748
