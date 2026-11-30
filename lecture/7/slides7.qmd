@@ -1,10 +1,10 @@
 ---
 title: |
   [Lecture 7]{.lecture-number}
-  Fast MRI sequences
+  Rapid gradient-echo sequences
 date: 2026-11-30
 output-file: slides7.html
-footer: "[BIOS 214](https://cncastillo.github.io/teaching/bios-214/) · Lecture 7 — Fast MRI sequences"
+footer: "[BIOS 214](https://cncastillo.github.io/teaching/bios-214/) · Lecture 7 — Rapid gradient-echo sequences"
 ---
 
 # To be uploaded soon!
