@@ -4,7 +4,2587 @@ title: |
   Rapid gradient-echo sequences
 date: 2026-11-30
 output-file: slides7.html
+engine: julia
 footer: "[BIOS 214](https://cncastillo.github.io/teaching/bios-214/) · Lecture 7 — Rapid gradient-echo sequences"
+include-in-header:
+  text: |
+    <style>
+    .reveal .lesson-slide h1 { font-size: 46px; margin-bottom: 8px; }
+    .reveal .slides section.lesson-slide#spatial-aliasing > h1 { font-size: 46px; }
+    .reveal .slides section.lesson-slide#slice-undersampling > h1 { font-size: 46px; }
+    .reveal .lesson-plot { height: 530px; }
+    .reveal .lesson-equation { text-align: center; font-size: 26px; margin: 2px 0 4px; }
+    .reveal .slide-note { font-size: 16px; line-height: 1.25; margin: 4px 0 0; color: #6c757d; }
+    .reveal #recap > .fragment { margin: 6px 0; font-size: 26px; text-align: center; }
+    .reveal .history-subtitle { font-size: 27px; margin: 0 0 14px; color: #36414a; }
+    .reveal .portrait-card { text-align: center; }
+    .reveal .portrait-card img { border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.12); margin: 0 auto 6px; display: block; }
+    .reveal .portrait-caption { font-size: 19px; color: #5b6770; margin: 0; }
+    .reveal .portrait-row { display: flex; gap: 18px; justify-content: center; align-items: flex-start; }
+    .reveal #vendor-names table { width: 100%; font-size: 26px; margin-top: 38px; border-collapse: collapse; }
+    .reveal #vendor-names th, .reveal #vendor-names td { padding: 18px 16px; border-bottom: 1px solid #d8dde1; }
+    .reveal #vendor-names th { background: #f3f6f8; font-weight: 700; }
+    .reveal .transition-slide h1, .reveal #questions h1 { margin: 0; }
+    .reveal .takeaway { font-size: 24px; line-height: 1.3; margin: 4px 0 2px; text-align: center; }
+    .reveal .three-way-eqs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 16px; margin: 0; text-align: center; font-size: 16.5px; line-height: 1.25; color: #2b343b; align-items: center; }
+    .reveal .three-way-pc { align-self: start; justify-self: center; font-size: 15px; line-height: 1.28; text-align: left; color: #2b343b; }
+    .reveal .three-way-pc .pro { color: #238b59; font-weight: 700; margin-right: 4px; }
+    .reveal .three-way-pc .con { color: #db4654; font-weight: 700; margin-right: 4px; }
+    .reveal .flash-bullets { font-size: 26px; line-height: 1.45; }
+    </style>
 ---
 
-# To be uploaded soon!
+```{julia}
+#| output: false
+include("../common.jl")
+using FFTW
+using Random
+import MRISequenceBuildingBlocks as SBB
+
+const L7_TISSUES = Dict(
+    "WM"  => [0.77, 0.832, 0.080, 0.045, 0.0],
+    "GM"  => [0.86, 1.330, 0.110, 0.050, 0.0],
+    "CSF" => [1.0,  4.0,   1.5,   0.20,  0.0],
+)
+const L7_COLORS = ["#2a7fb8", "#e9782d", "#238b59", "#9b58cf", "#db4654"]
+
+const ideal_sys = Scanner(limits=HardwareLimits(B0=3.0, B1=30e-6, Gmax=40e-3, Smax=180.0,
+    ADC_Δt=1e-6, DUR_Δt=10e-6, GR_Δt=10e-6, RF_Δt=1e-6,
+    RF_dead_time=0.0, RF_ring_down_time=0.0, ADC_dead_time=0.0))
+
+const scanner = Scanner(limits=HardwareLimits(B0=3.0, B1=20e-6, Gmax=30e-3, Smax=180.0,
+    ADC_Δt=1e-6, DUR_Δt=10e-6, GR_Δt=10e-6, RF_Δt=1e-6,
+    RF_dead_time=120e-6, RF_ring_down_time=50e-6, ADC_dead_time=10e-6))
+
+const cart_sys = Scanner(limits=HardwareLimits(Gmax=20e-3, Smax=40.0,
+    RF_dead_time=0.0, RF_ring_down_time=0.0, ADC_dead_time=0.0))
+
+ernst_signal(α_rad, TR, T1; TE=0.0, T2=Inf, ρ=1.0) =
+    ρ * sin(α_rad) * (1 - exp(-TR / T1)) / (1 - cos(α_rad) * exp(-TR / T1)) * exp(-TE / T2)
+
+function realistic_b0_hz(x, y; max_hz=170.0)
+    # Realistic anatomical B0 off-resonance field from Lecture 5 (frontal sinus, ear canals, edges)
+    g(xm, ym, cx, cy, sx, sy) = exp(-0.5 * (((xm - cx) / sx)^2 + ((ym - cy) / sy)^2))
+    offsets = ((-0.14, 5.0, -25.0, 44.0, 46.0), (0.48, 4.0, 51.0, 20.0, 19.0),
+        (0.86, -14.0, 100.0, 9.0, 6.0), (0.66, 17.0, 96.0, 8.0, 6.0), (-0.30, -32.0, 86.0, 8.0, 6.0),
+        (0.57, -69.0, 49.0, 6.0, 14.0), (-0.43, 68.0, 48.0, 6.0, 12.0),
+        (-0.50, 67.0, -57.0, 6.0, 9.0), (0.32, -56.0, -75.0, 8.0, 8.0), (0.26, 20.0, -92.0, 10.0, 6.0))
+    vals = [begin
+        xm, ym = 1e3 * xi, 1e3 * yi
+        sum(a * g(xm, ym, cx, cy, sx, sy) for (a, cx, cy, sx, sy) in offsets) +
+            0.17 * g(xm, ym, -2.0, 95.0, 34.0, 10.0) * sin((xm + ym) / 4.0) * cos((xm - ym) / 5.0)
+    end for (xi, yi) in zip(x, y)]
+    peak = maximum(abs, vals)
+    (max_hz / max(peak, 1e-9)) .* vals
+end
+
+# ---- Slide 2: Visual recap (bSSFP transient + Ernst curve) ----
+
+function build_recap_data()
+    n_img, n_adc, fov = 80, 80, 0.24
+    exc = PulseDesigner.build_sinc_pulse(deg2rad(35); duration=1.0e-3,
+        time_bw_product=4.0, slice_thickness=10e-3, apodization=0.5, use=Excitation(), sys=scanner)
+    kernel = SBB.bssfp_readout_kernel((fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 4e-6);
+        fixed_area=(0.0, 0.0, area(exc.GR[3, 2])))
+    rf = exc.RF[1, 1]
+    te0 = dur(exc[1]) + kernel.center_time() - delay(rf) - rf_center(rf)
+    tr0 = dur(exc[1]) + dur(kernel.readout(-40))
+    raster = scanner.limits.DUR_Δt
+    echo_padding = round_to_raster(2te0 - tr0, raster)
+    tr_min = tr0 + abs(echo_padding)
+    half = round_to_raster((5e-3 - tr_min) / 2, raster)
+    before, after = half + max(0.0, -echo_padding), half + max(0.0, echo_padding)
+    function ro(i)
+        s = kernel.readout(i)
+        before > 0 && (s = PulseDesigner.build_delay(before; sys=scanner) + s)
+        after > 0 && (s += PulseDesigner.build_delay(after; sys=scanner))
+        s
+    end
+    seq = SBB.build_cartesian_bssfp(exc, (; readout=ro, encodings=kernel.encodings), scanner;
+        trigger=nothing, n_ramp_shots=30, view_order=:linear)
+    probe = deepcopy(seq)
+    probe.GR .= 0 .* probe.GR
+    rf_blocks = findall(is_RF_on.(seq))
+    first_adc = findfirst(is_ADC_on, seq.ADC)
+    offset, tmpl = first_adc - rf_blocks[31], seq.ADC[first_adc]
+    for b in rf_blocks
+        probe.ADC[b + offset] = deepcopy(tmpl)
+    end
+    gm = Phantom(x=[0.0], y=[0.0], z=[0.0], ρ=[1.0], T1=[1.330], T2=[0.110])
+    vals = simulate(gm, probe, scanner; verbose=false, sim_params=Dict{String,Any}(
+        "gpu"=>false, "Nthreads"=>1, "precision"=>"f64", "Δt"=>100e-6, "Δt_rf"=>40e-6, "return_type"=>"mat"))
+    env = abs.(reshape(vec(vals), tmpl.N, :)[n_adc ÷ 2 + 1, :])
+    (; env=round.(env; digits=4))
+end
+
+# ---- Slide 4: Unspoiled / unbalanced GRE brain image across TR (TR >> T2 -> TR << T2) ----
+
+function build_tr_history_data()
+    base = brain_phantom2D(ss=6)
+    base.Δw .= 2π .* realistic_b0_hz(base.x, base.y; max_hz=170.0)
+    n_img, n_adc, fov = 80, 160, 0.256
+    raster = scanner.limits.DUR_Δt
+    exc = PulseDesigner.build_sinc_pulse(deg2rad(25); duration=0.65e-3,
+        time_bw_product=4.0, slice_thickness=10e-3, apodization=0.5, use=Excitation(), sys=scanner)
+    gre_kern = SBB.gre_readout_kernel((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, area(exc.GR[3, 2])), rewind_m0=false)
+
+    # Extract real KomaMRI plot_seq traces of 1 unspoiled GRE TR (overlapping Gx/Gy/-Gz prephaser!)
+    one_tr = exc[1] + gre_kern.readout(20)
+    p_seq = plot_seq(one_tr; slider=false, show_rf_frame=false).data
+    koma_col = Dict("Gx"=>"#636EFA", "Gy"=>"#EF553B", "Gz"=>"#00CC96", "|B1|_AM"=>"#AB63FA", "ADC"=>"#19D3F3")
+    seq_traces = Any[]
+    for tr in p_seq
+        nm = get(tr, :name, "")
+        haskey(koma_col, nm) || continue
+        xs = [v isa Number && isfinite(v) ? round(Float64(v); digits=3) : nothing for v in tr.x]
+        ys = [v isa Number && isfinite(v) ? round(Float64(v); digits=3) : nothing for v in tr.y]
+        push!(seq_traces, (; name=nm == "|B1|_AM" ? "B₁" : nm, color=koma_col[nm], x=xs, y=ys))
+    end
+
+    trs_ms = [500, 200, 80, 30, 10]
+    cases = map(trs_ms) do tr_ms
+        TR = tr_ms * 1e-3
+        n_dummy = tr_ms >= 200 ? 6 : (tr_ms >= 80 ? 20 : 60)
+        lines = vcat(fill(0, n_dummy), collect(-n_img÷2 : n_img÷2 - 1))
+        seq = Sequence(scanner)
+        for (idx, line) in enumerate(lines)
+            is_acq = idx > n_dummy
+            ro = deepcopy(gre_kern.readout(line))
+            adc_b = only(findall(is_ADC_on, ro.ADC))
+            is_acq || (ro.ADC[adc_b] = ADC(0, 0.0))
+            shot = deepcopy(exc[1]) + ro
+            da = round_to_raster(TR - dur(shot), raster)
+            da > 0 && (shot += PulseDesigner.build_delay(da; sys=scanner))
+            seq += shot
+        end
+        raw = simulate(base, seq, scanner; verbose=false, sim_params=Dict{String,Any}(
+            "gpu"=>false, "Nthreads"=>4, "precision"=>"f32", "Δt"=>200e-6, "Δt_rf"=>40e-6))
+        spec = zeros(ComplexF64, n_img, n_adc)
+        for (row, p) in enumerate(raw.profiles)
+            spec[row, :] .= vec(p.data)
+        end
+        crop = (n_adc - n_img) ÷ 2 .+ (1:n_img)
+        img = abs.(fftshift(ifft(ifftshift(spec)))[:, crop])
+        p98 = sort(vec(img))[round(Int, 0.98 * length(img))]
+        qimg = [round.(Int, clamp.(r .* (255 / max(p98, 1e-9)), 0, 255)) for r in eachrow(img)]
+        kmag = abs.(spec[:, crop])
+        klog = log10.(1.0 .+ 80.0 .* kmag ./ max(maximum(kmag), 1e-12))
+        kmax = max(maximum(klog), 1e-9)
+        qkimg = [round.(Int, clamp.(r .* (255 / kmax), 0, 255)) for r in eachrow(klog)]
+        (; tr_ms, t_acq_s=round(n_img * TR; digits=2), img=qimg, kimg=qkimg)
+    end
+    (; trs_ms, seq_dur_ms=round(1e3 * dur(one_tr); digits=2), seq_traces, cases)
+end
+
+# ---- Slides 5 & 6: Stimulated echo (static snapshots + 3D interactive) ----
+
+function build_ste_data()
+    T_rf = 0.2e-3
+    rf90 = RF((π / 2) / (2π * γ * T_rf), T_rf)
+    Lx, Lz = 4e-3, 4e-3 # isotropic 4 mm × 4 mm voxel so 4π in z is literally 2× taller than 2π in x!
+    T_g = 0.9e-3
+    gap = 0.35e-3
+    G_ro = (1.0 / Lx) / (γ * T_g) # exact 2π (1 cycle) across 4 mm x-voxel (~6.5 mT/m)
+    G_zsp = (2.0 / Lz) / (γ * T_g) # exact 4π (2 cycles) across 4 mm z-voxel (~13.0 mT/m = 2× G_ro!)
+    tau = 6.0e-3 # TR = 6 ms
+    d_pre = 0.6e-3
+
+    # Literal Frahm et al. (1985) 2-axis STEAM structure:
+    # Gx: [2π] | [2π] + gap(SE) + [2π] | [2π] + gap(STE) + [2π], plus orthogonal Gz spoiler in TR 2!
+    function ste_seq(TM)
+        seq = Sequence(ideal_sys)
+        addblock!(seq, rf90)                              # RF1 (90°)
+        addblock!(seq, Delay(d_pre))
+        addblock!(seq; x=Grad(G_ro, T_g))                 # Gx 2π
+        addblock!(seq, Delay(tau - T_rf - d_pre - T_g))
+        addblock!(seq, rf90)                              # RF2 (90°)
+        addblock!(seq, Delay(d_pre))
+        addblock!(seq; x=Grad(G_ro, T_g))                 # Gx 2π -> SE peaks cleanly in gap!
+        addblock!(seq, Delay(gap))
+        addblock!(seq; x=Grad(G_ro, T_g))                 # Gx 2π -> re-dephases SE
+        addblock!(seq, Delay(0.25e-3))
+        addblock!(seq; z=Grad(G_zsp, T_g))                # orthogonal Gz spoiler (crushes SE before RF3!)
+        addblock!(seq, Delay(TM - T_rf - d_pre - 3.0 * T_g - gap - 0.25e-3))
+        addblock!(seq, rf90)                              # RF3 (90°)
+        addblock!(seq, Delay(d_pre))
+        addblock!(seq; x=Grad(G_ro, T_g))                 # Gx 2π -> pure STE peaks cleanly in gap!
+        addblock!(seq, Delay(gap))
+        addblock!(seq; x=Grad(G_ro, T_g))                 # Gx 2π -> re-dephases STE to exact 0.000!
+        addblock!(seq, Delay(tau - T_rf - d_pre - 2.0 * T_g - gap))
+        seq
+    end
+
+    # Slide 5: 2D (x, z) isotropic 4 mm × 4 mm voxel so spins experience BOTH Gx readout and orthogonal Gz spoiler
+    nx_net, nz_net = 21, 21
+    x_net = repeat(collect(range(-Lx/2 + Lx/(2nx_net), Lx/2 - Lx/(2nx_net); length=nx_net)); outer=nz_net)
+    z_net = repeat(collect(range(-Lz/2 + Lz/(2nz_net), Lz/2 - Lz/(2nz_net); length=nz_net)); inner=nx_net)
+    obj_net = Phantom(x=x_net, y=zeros(length(x_net)), z=z_net, ρ=ones(length(x_net)),
+        T1=fill(0.40, length(x_net)), T2=fill(0.08, length(x_net)))
+
+    presets = map([("TR = 6 ms", 6.0e-3, 1.0)]) do (label, TM, _)
+        seq = ste_seq(TM)
+        t_rf1, t_rf2, t_rf3 = T_rf / 2, tau + T_rf / 2, tau + TM + T_rf / 2
+        rec_hi = record_states(obj_net, seq, ideal_sys; Δt=0.15e-3, Δt_rf=50e-6, record_net=true)
+        pseq = plot_seq(seq; slider=false, show_rf_frame=false).data
+        b1_tr = only(filter(t -> t.name == "|B1|_AM", pseq))
+        gx_tr = only(filter(t -> t.name == "Gx", pseq))
+        gz_tr = only(filter(t -> t.name == "Gz", pseq))
+        sig_t = round.(1e3 .* rec_hi.times; digits=2)
+        sig_xy = [round(hypot(v[1], v[2]); digits=4) for v in rec_hi.net]
+        (; label, tm_ms=round(1e3 * TM; digits=1),
+            rf_ms=round.(1e3 .* [t_rf1, t_rf2, t_rf3]; digits=2),
+            tmax_ms=round(1e3 * rec_hi.times[end]; digits=1),
+            sig_t, sig_xy,
+            b1_x=[v isa Number ? round(v; digits=2) : nothing for v in b1_tr.x],
+            b1_y=[v isa Number ? round(v; digits=2) : nothing for v in b1_tr.y],
+            gx_x=[v isa Number ? round(v; digits=2) : nothing for v in gx_tr.x],
+            gx_y=[v isa Number ? round(v; digits=2) : nothing for v in gx_tr.y],
+            gz_x=[v isa Number ? round(v; digits=2) : nothing for v in gz_tr.x],
+            gz_y=[v isa Number ? round(v; digits=2) : nothing for v in gz_tr.y])
+    end
+    (; presets)
+end
+
+# ---- Slide 8: Carr (1958) SSFP steady-state resonance curves vs off-resonance (Phys. Rev. 112:1693) ----
+
+function build_carr_data()
+    # Reproduce Carr (1958) Fig. 6-style SSFP periodic resonance vs precession angle Δω·TR / 2π
+    # using constant-phase RF pulse train at TR << T2 (T1 = T2 = 200 ms, TR = 5 ms, α = 90° and 30°)
+    T_rf = 0.2e-3
+    TR = 5e-3
+    n_ss = 300
+    cycles = collect(range(-1.5, 1.5; length=241))
+    df = cycles ./ TR
+    obj = Phantom(x=zeros(length(df)), y=zeros(length(df)), z=zeros(length(df)),
+        ρ=ones(length(df)), T1=fill(0.20, length(df)), T2=fill(0.20, length(df)), Δw=2π .* df)
+    function carr_curve(deg)
+        seq = Sequence(ideal_sys)
+        for k in 1:n_ss
+            addblock!(seq, RF(deg2rad(deg) / (2π * γ * T_rf), T_rf))
+            addblock!(seq, Delay(k == n_ss ? TR / 2 - T_rf / 2 : TR - T_rf))
+        end
+        st = simulate(obj, seq, ideal_sys; verbose=false, sim_params=Dict{String,Any}(
+            "gpu"=>false, "Nthreads"=>4, "precision"=>"f64", "Δt"=>1e-3, "Δt_rf"=>100e-6, "return_type"=>"state"))
+        round.(abs.(st.xy); digits=4)
+    end
+    (; cycles=round.(cycles; digits=3), m90=carr_curve(90), m30=carr_curve(30))
+end
+
+# ---- Slide 10: bSSFP off-resonance closed 3D steady-state orbit + magnitude/phase profile ----
+
+function build_bssfp_offres_data()
+    TR = 5e-3
+    T_rf = 0.2e-3
+    α = deg2rad(40)
+    T1, T2 = 1.330, 0.110 # GM
+    df_prof = collect(range(-200.0, 200.0; length=161))
+    obj_prof = Phantom(x=zeros(length(df_prof)), y=zeros(length(df_prof)), z=zeros(length(df_prof)),
+        ρ=ones(length(df_prof)), T1=fill(T1, length(df_prof)), T2=fill(T2, length(df_prof)),
+        Δw=2π .* df_prof)
+    n_ss = 300
+    seq_ss = Sequence(ideal_sys)
+    last_phi = 0.0
+    for k in 1:n_ss
+        phi = iseven(k) ? π : 0.0
+        last_phi = phi
+        addblock!(seq_ss, RF((α / (2π * γ * T_rf)) * cis(phi), T_rf))
+        addblock!(seq_ss, Delay(k == n_ss ? TR / 2 - T_rf / 2 : TR - T_rf))
+    end
+    st_prof = simulate(obj_prof, seq_ss, ideal_sys; verbose=false, sim_params=Dict{String,Any}(
+        "gpu"=>false, "Nthreads"=>4, "precision"=>"f64", "Δt"=>1e-3, "Δt_rf"=>100e-6, "return_type"=>"state"))
+    sig_prof = st_prof.xy .* cis(-last_phi)
+    mag_prof = round.(abs.(sig_prof); digits=4)
+    ph_prof = round.(rad2deg.(angle.(sig_prof)); digits=1)
+
+    # Record COMPLETE closed 2·TR steady-state orbit (including BOTH RF flips + BOTH free precession arcs!)
+    df_cases = collect(-200.0:20.0:200.0)
+    obj_orb = Phantom(x=zeros(length(df_cases)), y=zeros(length(df_cases)), z=zeros(length(df_cases)),
+        ρ=ones(length(df_cases)), T1=fill(T1, length(df_cases)), T2=fill(T2, length(df_cases)),
+        Δw=2π .* df_cases)
+    seq_prep = Sequence(ideal_sys)
+    for k in 1:(n_ss - 2)
+        phi = iseven(k) ? π : 0.0
+        addblock!(seq_prep, RF((α / (2π * γ * T_rf)) * cis(phi), T_rf))
+        addblock!(seq_prep, Delay(TR - T_rf))
+    end
+    seq_2tr = Sequence(ideal_sys)
+    n_sub = 20
+    dt_sub = (TR - T_rf) / n_sub
+    for k in 1:2
+        phi = iseven(k) ? π : 0.0
+        addblock!(seq_2tr, RF((α / (2π * γ * T_rf)) * cis(phi), T_rf))
+        # Insert 1 μs dummy ADC markers every dt_sub so KomaMRI does NOT merge consecutive Delays!
+        for _ in 1:n_sub
+            addblock!(seq_2tr, Delay(dt_sub - 1e-6))
+            addblock!(seq_2tr, ADC(1, 1e-6))
+        end
+    end
+    seq_full = seq_prep + seq_2tr
+    t_start = dur(seq_prep)
+    times_orb = Float64[]
+    states_orb = Matrix{Float64}[]
+    cb = function (progress, blocks, data, _)
+        t = data.seqd.t[last(blocks.parts[progress.block])]
+        if t >= t_start - 1e-6
+            push!(times_orb, max(0.0, t - t_start))
+            push!(states_orb, hcat(real.(data.Xt.xy), imag.(data.Xt.xy), copy(data.Xt.z)))
+        end
+    end
+    # Nthreads=1 required so callback records all spins cleanly in order!
+    simulate(obj_orb, seq_full, ideal_sys; verbose=false, callbacks=(cb,), sim_params=Dict{String,Any}(
+        "gpu"=>false, "Nthreads"=>1, "precision"=>"f64", "Δt"=>0.25e-3, "Δt_rf"=>40e-6,
+        "max_block_length"=>1, "max_rf_block_length"=>1, "return_type"=>"state"))
+    # Build exact 4-corner + uniform-precession time grid (preserves all 4 RF corners + 19 uniform precession steps per TR!)
+    t_pre1 = collect(range(T_rf, TR; length=21))
+    t_pre2 = collect(range(TR + T_rf, 2 * TR; length=21))
+    t_grid = vcat([0.0], t_pre1, t_pre2) # 43 points: exact 4-corner curved rectangle with uniform precession!
+    te1_idx_0 = argmin(abs.(t_grid .- (TR / 2 + T_rf / 2))) - 1
+    te2_idx_0 = argmin(abs.(t_grid .- (1.5 * TR + T_rf / 2))) - 1
+    orbits = map(eachindex(df_cases)) do j
+        pts = map(t_grid) do tu
+            if tu <= times_orb[1] || tu >= 2 * TR - 1e-7
+                v = states_orb[1][j, :]
+            else
+                hi = searchsortedfirst(times_orb, tu)
+                lo = max(1, hi - 1)
+                dt_seg = times_orb[hi] - times_orb[lo]
+                w = dt_seg > 1e-12 ? (tu - times_orb[lo]) / dt_seg : 0.0
+                v = (1 - w) .* states_orb[lo][j, :] .+ w .* states_orb[hi][j, :]
+            end
+            [round(v[1]; digits=4), round(v[2]; digits=4), round(v[3]; digits=4)]
+        end
+        p_te1 = pts[te1_idx_0 + 1]
+        (; df=df_cases[j], theta_deg=round(360.0 * df_cases[j] * TR; digits=1),
+            pts, te_idx=te1_idx_0, te2_idx=te2_idx_0,
+            te_mag=round(hypot(p_te1[1], p_te1[2]); digits=4))
+    end
+    t_orb_ms = round.(1e3 .* t_grid; digits=2)
+    (; tr_ms=1e3 * TR, df_prof=round.(df_prof; digits=1),
+       theta_prof=round.(360.0 .* df_prof .* TR; digits=1),
+       mag_prof, ph_prof, t_orb_ms, orbits)
+end
+
+# ---- Slide 11: bSSFP banding (TR presets + 180° / 0° / Combined RMS) ----
+
+function build_bssfp_banding_data()
+    obj = brain_phantom2D(ss=5, tissue_properties=L7_TISSUES)
+    df_brain = realistic_b0_hz(obj.x, obj.y; max_hz=170.0)
+    obj.Δw .= 2π .* df_brain
+
+    # Build gridded B0 map for display
+    xs, ys = sort(unique(obj.x)), sort(unique(obj.y))
+    xi, yi = Dict(v => i for (i, v) in enumerate(xs)), Dict(v => i for (i, v) in enumerate(ys))
+    b0_grid = Matrix{Union{Nothing,Float64}}(nothing, length(ys), length(xs))
+    for i in eachindex(obj.x)
+        b0_grid[yi[obj.y[i]], xi[obj.x[i]]] = round(df_brain[i]; digits=1)
+    end
+
+    n_img, n_adc, fov = 80, 80, 0.24
+    exc = PulseDesigner.build_sinc_pulse(deg2rad(35); duration=1.0e-3,
+        time_bw_product=4.0, slice_thickness=10e-3, apodization=0.5, use=Excitation(), sys=scanner)
+    kernel = SBB.bssfp_readout_kernel((fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 4e-6);
+        fixed_area=(0.0, 0.0, area(exc.GR[3, 2])))
+    rf = exc.RF[1, 1]
+    te0 = dur(exc[1]) + kernel.center_time() - delay(rf) - rf_center(rf)
+    tr0 = dur(exc[1]) + dur(kernel.readout(-40))
+    raster = scanner.limits.DUR_Δt
+    echo_padding = round_to_raster(2te0 - tr0, raster)
+    tr_min = tr0 + abs(echo_padding)
+
+    df_curve = collect(range(-180.0, 180.0; length=145))
+    gm_curve = Phantom(x=zeros(length(df_curve)), y=zeros(length(df_curve)), z=zeros(length(df_curve)),
+        ρ=ones(length(df_curve)), T1=fill(1.330, length(df_curve)), T2=fill(0.110, length(df_curve)),
+        Δw=2π .* df_curve)
+
+    trs_ms = [4.0, 6.0, 8.0, 10.0]
+    cases = map(trs_ms) do tr_ms
+        TR = tr_ms * 1e-3
+        half = round_to_raster((TR - tr_min) / 2, raster)
+        before, after = half + max(0.0, -echo_padding), half + max(0.0, echo_padding)
+        function ro(i)
+            s = kernel.readout(i)
+            before > 0 && (s = PulseDesigner.build_delay(before; sys=scanner) + s)
+            after > 0 && (s += PulseDesigner.build_delay(after; sys=scanner))
+            s
+        end
+        # Build clean steady-state bSSFP sequences (24 ramp + 66 steady-state dummy shots + 80 linear PE lines)
+        # Ensures BOTH Δφ = 180° and Δφ = 0° reach full steady state without transient ghosting
+        function build_bssfp_seq(alt::Bool)
+            seq = Sequence(scanner)
+            n_ramp, n_ss_dummy = 24, 66
+            n_pre = n_ramp + n_ss_dummy
+            lines = vcat(fill(0, n_pre), collect(-n_img÷2 : n_img÷2 - 1))
+            for (idx, line) in enumerate(lines)
+                is_acq = idx > n_pre
+                phi = (alt && iseven(idx)) ? π : 0.0
+                scale = idx <= n_ramp ? (idx / n_ramp) : 1.0
+                e = deepcopy(exc[1])
+                r = e.RF[1, 1]
+                e.RF[1, 1] = RF(r.A .* scale, r.T, r.Δf, r.delay, r.center, Float64(phi), r.use)
+                s_ro = deepcopy(ro(line))
+                ab = only(findall(is_ADC_on, s_ro.ADC))
+                if is_acq
+                    s_ro.ADC[ab].ϕ = Float64(phi)
+                else
+                    s_ro.ADC[ab] = ADC(0, 0.0)
+                end
+                seq += e + s_ro
+            end
+            seq
+        end
+        seq_180 = build_bssfp_seq(true)
+        seq_0   = build_bssfp_seq(false)
+
+        function sim_img(seq)
+            raw = simulate(obj, seq, scanner; verbose=false, sim_params=Dict{String,Any}(
+                "gpu"=>false, "Nthreads"=>4, "precision"=>"f32", "Δt"=>120e-6, "Δt_rf"=>40e-6))
+            spec = zeros(ComplexF64, n_img, n_adc)
+            for (row, p) in enumerate(raw.profiles)
+                spec[row, :] .= vec(p.data)
+            end
+            abs.(fftshift(ifft(ifftshift(spec))))
+        end
+        img_180 = sim_img(seq_180)
+        img_0 = sim_img(seq_0)
+        img_rms = sqrt.((img_180 .^ 2 .+ img_0 .^ 2) ./ 2)
+
+        # Frequency response curves for 180° and 0° (converged 250 TRs, sampled at TE)
+        function sim_curve(alt::Bool)
+            T_rf = 0.2e-3
+            s = Sequence(ideal_sys)
+            for k in 1:250
+                phi = (alt && iseven(k)) ? π : 0.0
+                addblock!(s, RF((deg2rad(35) / (2π * γ * T_rf)) * cis(phi), T_rf))
+                if k == 250
+                    addblock!(s, Delay(TR / 2 - T_rf / 2))
+                else
+                    addblock!(s, Delay(TR - T_rf))
+                end
+            end
+            st = simulate(gm_curve, s, ideal_sys; verbose=false, sim_params=Dict{String,Any}(
+                "gpu"=>false, "Nthreads"=>4, "precision"=>"f64", "Δt"=>1e-3, "Δt_rf"=>100e-6, "return_type"=>"state"))
+            abs.(st.xy)
+        end
+        c180 = sim_curve(true)
+        c0 = sim_curve(false)
+        crms = sqrt.((c180 .^ 2 .+ c0 .^ 2) ./ 2)
+        (; tr_ms, tacq_1x=round(n_img * TR; digits=2), tacq_2x=round(2 * n_img * TR; digits=2),
+            c180=round.(c180; digits=4), c0=round.(c0; digits=4), crms=round.(crms; digits=4),
+            img_180, img_0, img_rms)
+    end
+    # Shared intensity scale (98th percentile across all TRs so brain is bright and crisp, not crushed by hot edge pixels)
+    gmax = maximum(sort(vec(c.img_180))[round(Int, 0.98 * length(c.img_180))] for c in cases)
+    quant(m) = [round.(Int, clamp.(r .* (255 / gmax), 0, 255)) for r in eachrow(m)]
+    packed = map(cases) do c
+        (; c.tr_ms, c.tacq_1x, c.tacq_2x, c.c180, c.c0, c.crms,
+            img_180=quant(c.img_180), img_0=quant(c.img_0), img_rms=quant(c.img_rms))
+    end
+    (; df_curve=round.(df_curve; digits=1), b0_grid=rows(b0_grid),
+       b0_x=round.(1e3 .* xs; digits=1), b0_y=round.(1e3 .* ys; digits=1),
+       cases=packed)
+end
+
+# ---- Slides 15, 16, 18, 19: Gradient spoiling & RF spoiling (Zur Figs 5 & 7 + Malik ensembles) ----
+
+function simulate_spoil_ensemble(dphi_deg, cycles, flip_deg; TR=10e-3, T1=0.50, T2=0.25,
+        n_tr=250, n_spins=200, sample_tr_indices=nothing, n_disp=24)
+    T_rf, T_sp, adc_delay = 0.2e-3, 2.0e-3, 1.0e-3
+    L = 10e-3
+    dz = L / n_spins
+    z = collect(range(-L/2 + dz/2, L/2 - dz/2; length=n_spins))
+    obj = Phantom(x=zeros(n_spins), y=zeros(n_spins), z=z, ρ=ones(n_spins),
+        T1=fill(T1, n_spins), T2=fill(T2, n_spins))
+    G_sp = (cycles / L) / (γ * T_sp)
+    α = deg2rad(flip_deg)
+    dphi = deg2rad(dphi_deg)
+
+    seq = Sequence(ideal_sys)
+    phi = 0.0
+    phis = Float64[]
+    for n in 1:n_tr
+        push!(phis, phi)
+        addblock!(seq, RF((α / (2π * γ * T_rf)) * cis(phi), T_rf))
+        addblock!(seq, Delay(adc_delay))
+        addblock!(seq, ADC(1, 1e-6, 0.0, 0.0, phi))
+        cycles > 0 ? addblock!(seq; z=Grad(G_sp, T_sp)) : addblock!(seq, Delay(T_sp))
+        addblock!(seq, Delay(TR - T_rf - adc_delay - 1e-6 - T_sp))
+        phi += n * dphi
+    end
+
+    if isnothing(sample_tr_indices)
+        sig = vec(simulate(obj, seq, ideal_sys; verbose=false, sim_params=Dict{String,Any}(
+            "gpu"=>false, "Nthreads"=>4, "precision"=>"f64", "Δt"=>1e-3, "Δt_rf"=>100e-6, "return_type"=>"mat"))) ./ n_spins
+        return (; sig, frames=nothing)
+    end
+
+    # Capture per-TR states right after ADC (demodulated by -phi_n) and right after spoiler
+    # Nthreads=1 required for callback to see all spins in a single pass
+    disp_idx = round.(Int, range(1, n_spins; length=n_disp))
+    target_set = Set(sample_tr_indices)
+    adc_times = [(n - 1) * TR + T_rf + adc_delay for n in 1:n_tr]
+    sp_times  = [(n - 1) * TR + T_rf + adc_delay + 1e-6 + T_sp for n in 1:n_tr]
+    next_adc = Ref(1)
+    echo_sig = zeros(ComplexF64, n_tr)
+    saved_fans = Dict{Int,Vector{Vector{Float64}}}()
+    saved_after_sp1 = Ref{Vector{Vector{Float64}}}(Vector{Float64}[])
+    got_sp1 = Ref(false)
+
+    cb = function (progress, blocks, data, _)
+        t = data.seqd.t[last(blocks.parts[progress.block])]
+        if !got_sp1[] && t >= sp_times[1] - 1e-6
+            got_sp1[] = true
+            saved_after_sp1[] = [[round(real(data.Xt.xy[j]); digits=4), round(imag(data.Xt.xy[j]); digits=4)] for j in disp_idx]
+        end
+        while next_adc[] <= n_tr && t >= adc_times[next_adc[]] - 1e-6
+            n = next_adc[]
+            demod = cis(-phis[n])
+            xy_demod = data.Xt.xy .* demod
+            echo_sig[n] = sum(xy_demod) / n_spins
+            if n in target_set
+                saved_fans[n] = [[round(real(xy_demod[j]); digits=4), round(imag(xy_demod[j]); digits=4)] for j in disp_idx]
+            end
+            next_adc[] += 1
+        end
+    end
+    simulate(obj, seq, ideal_sys; verbose=false, callbacks=(cb,), sim_params=Dict{String,Any}(
+        "gpu"=>false, "Nthreads"=>1, "precision"=>"f64", "Δt"=>0.5e-3, "Δt_rf"=>100e-6,
+        "max_block_length"=>1, "max_rf_block_length"=>1, "return_type"=>"state"))
+    fans = [saved_fans[n] for n in sample_tr_indices]
+    (; sig=echo_sig, fans, after_sp1=saved_after_sp1[])
+end
+
+function build_spoiling_data()
+    # Slide 15: Spoiler-area slider (fixed RF phase Δφ=0°, α=30°, T1=500ms, T2=250ms, TR=10ms)
+    # 250 TRs = 2.5 s = 5*T1 -> fully converged steady state
+    TR, T1, T2 = 10e-3, 0.50, 0.25
+    ideal_30 = round(ernst_signal(deg2rad(30), TR, T1; TE=1e-3, T2=T2); digits=4)
+    ideal_90 = round(ernst_signal(deg2rad(90), TR, T1; TE=1e-3, T2=T2); digits=4)
+
+    cycles_list = [0.0, 0.5, 1.0, 2.0, 4.0]
+    sp_cases = map(cycles_list) do cyc
+        # Scale spins with spoiler twist (≥300 spins/cycle -> 1200 spins for 8π) so aliasing occurs past TR 300!
+        n_sp = max(250, Int(round(300 * max(cyc, 1.0))))
+        res = simulate_spoil_ensemble(0.0, cyc, 30.0; TR, T1, T2, n_tr=250, n_spins=n_sp,
+            sample_tr_indices=[1, 250], n_disp=24)
+        (; cycles=cyc,
+            echo=round.(abs.(res.sig); digits=4),
+            fan_sp1=res.after_sp1,
+            fan_ss=res.fans[2],
+            net_sp1=[round(sum(v[1] for v in res.after_sp1) / length(res.after_sp1); digits=4),
+                     round(sum(v[2] for v in res.after_sp1) / length(res.after_sp1); digits=4)],
+            net_ss=[round(real(res.sig[end]); digits=4), round(imag(res.sig[end]); digits=4)])
+    end
+
+    # Slide 16: Continuous TR 1..100 for Gradient-spoiled animation (α = 30°, T1 = 500 ms, T2 = 250 ms)
+    anim_trs = collect(1:100)
+    grad_anim = simulate_spoil_ensemble(0.0, 1.0, 30.0; TR, T1, T2, n_tr=100, n_spins=200,
+        sample_tr_indices=anim_trs, n_disp=28)
+
+    # Slide 21: Synchronized Gradient-spoiled vs RF-spoiled (T1=200ms, T2=120ms, TR=10ms, α=30°, Δφ=50° Siemens FLASH, 600 spins -> vertical net vector!)
+    T1_20, T2_20, α_20 = 0.20, 0.12, 30.0
+    ideal_20 = round(ernst_signal(deg2rad(α_20), TR, T1_20; TE=1e-3, T2=T2_20); digits=4)
+    grad_anim20 = simulate_spoil_ensemble(0.0, 1.0, α_20; TR, T1=T1_20, T2=T2_20, n_tr=100, n_spins=600,
+        sample_tr_indices=anim_trs, n_disp=28)
+    rf_anim20 = simulate_spoil_ensemble(50.0, 1.0, α_20; TR, T1=T1_20, T2=T2_20, n_tr=100, n_spins=600,
+        sample_tr_indices=anim_trs, n_disp=28)
+
+    # Slide 17: Real SBB RF-spoiled GRE (exc[1] overlapping Gx/Gy/-Gz prephaser, Gy rewinder, short high-amp 8π Gz spoiler!)
+    L_s17 = 10e-3
+    exc_s17 = PulseDesigner.build_sinc_pulse(deg2rad(25); duration=0.65e-3,
+        time_bw_product=4.0, slice_thickness=L_s17, apodization=0.5, use=Excitation(), sys=scanner)
+    az_s17 = area(exc_s17.GR[3, 2])
+    gre_s17_p = SBB.gre_readout_kernel((0.256, 0.256), (64, 64), scanner, 1 / (64 * 6e-6);
+        fixed_area=(0.0, 0.0, az_s17), rewind_m0=false).readout(0)
+    mx_unbal17 = sum(area(gre_s17_p.GR[1, b]) for b in 1:length(gre_s17_p))
+    # Spoil in BOTH Gx (readout) and Gz (slice) + rewind Gy: short (~0.55 ms), both spoiler lobes > Gx readout amplitude!
+    sgre_s17 = SBB.sgre_base((0.256, 0.256), (64, 64), scanner, 1 / (64 * 6e-6);
+        fixed_area=(0.0, 0.0, az_s17), spoil_area=(mx_unbal17 + (1.5 / 4e-3) / γ, 0.0, (4.0 / L_s17) / γ))
+    koma_col = Dict("Gx"=>"#636EFA", "Gy"=>"#EF553B", "Gz"=>"#00CC96", "|B1|_AM"=>"#AB63FA", "ADC"=>"#19D3F3")
+    rf_seq_tr = Any[]
+    phi_17 = 0.0
+    t_tr17_ms, t_sp17_0, t_sp17_1, t_adc17, t_min17, t_max17 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    for n in 1:10
+        line_idx = -28 + 6 * (n - 1)
+        e17 = deepcopy(exc_s17[1])
+        rf_ev17 = e17.RF[1, 1]
+        e17.RF[1, 1] = RF(rf_ev17.A, rf_ev17.T, rf_ev17.Δf, rf_ev17.delay, rf_ev17.center, Float64(phi_17), rf_ev17.use)
+        ro17 = deepcopy(sgre_s17(line_idx))
+        ab17 = only(findall(is_ADC_on, ro17.ADC))
+        ro17.ADC[ab17].ϕ = Float64(phi_17)
+        phi_17_next = phi_17 + n * deg2rad(117.0)
+        e17_next = deepcopy(exc_s17[1])
+        e17_next.RF[1, 1] = RF(rf_ev17.A, rf_ev17.T, rf_ev17.Δf, rf_ev17.delay, rf_ev17.center, Float64(phi_17_next), rf_ev17.use)
+        tr_block17 = e17 + ro17
+        shot17 = tr_block17 + e17_next
+        t0_17 = 1e3 * (rf_ev17.delay + rf_center(rf_ev17))
+        if n == 1
+            t_tr17_ms = round(1e3 * dur(tr_block17); digits=3)
+            t_sp17_1 = round(1e3 * dur(tr_block17) - t0_17; digits=3)
+            t_sp17_0 = round(1e3 * (dur(tr_block17) - dur(ro17[end])) - t0_17; digits=3)
+            t_adc17 = round(1e3 * (dur(e17) + dur(ro17[1]) + ro17.ADC[ab17].delay + ro17.ADC[ab17].T / 2) - t0_17; digits=3)
+            t_min17 = round(-t0_17 - 0.06; digits=3)
+            t_max17 = round(1e3 * dur(shot17) - t0_17 + 0.06; digits=3)
+        end
+        p17 = plot_seq(shot17; slider=false, show_rf_frame=false).data
+        trs17 = Any[]
+        for tr in p17
+            nm = get(tr, :name, "")
+            haskey(koma_col, nm) || continue
+            xs = [v isa Number && isfinite(v) ? round(Float64(v) - t0_17; digits=3) : nothing for v in tr.x]
+            ys = [v isa Number && isfinite(v) ? round(Float64(v); digits=3) : nothing for v in tr.y]
+            push!(trs17, (; name=nm == "|B1|_AM" ? "|B₁|" : nm, color=koma_col[nm], x=xs, y=ys))
+        end
+        push!(rf_seq_tr, (; n, phi_deg=Int(round(mod(rad2deg(phi_17), 360))), traces=trs17))
+        phi_17 = phi_17_next
+    end
+
+    # Slide 9: Real SBB bSSFP 1-TR sequence across TR n = 1..10 (t=0 at RF1 center, t=TR at RF2 center)
+    exc_b9 = PulseDesigner.build_sinc_pulse(deg2rad(35); duration=0.65e-3,
+        time_bw_product=4.0, slice_thickness=10e-3, apodization=0.5, use=Excitation(), sys=scanner)
+    kern_b9 = SBB.bssfp_readout_kernel((0.24, 0.24), (64, 64), scanner, 1 / (64 * 6e-6);
+        fixed_area=(0.0, 0.0, area(exc_b9.GR[3, 2])))
+    bssfp_seq_tr = Any[]
+    t_tr9_ms, t_rw9_0, t_rw9_1, t_adc9, t_min9, t_max9 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    for n in 1:10
+        line_idx = -28 + 6 * (n - 1)
+        phi_deg_b = iseven(n) ? 180 : 0
+        e9 = deepcopy(exc_b9[1])
+        iseven(n) && (e9.RF[1, 1].A .*= -1)
+        e9_next = deepcopy(exc_b9[1])
+        isodd(n) && (e9_next.RF[1, 1].A .*= -1)
+        ro9 = deepcopy(kern_b9.readout(line_idx))
+        ab9 = only(findall(is_ADC_on, ro9.ADC))
+        tr_block9 = e9 + ro9
+        shot9 = tr_block9 + e9_next
+        rf_ev9 = e9.RF[1, 1]
+        t0_9 = 1e3 * (rf_ev9.delay + rf_center(rf_ev9))
+        if n == 1
+            t_tr9_ms = round(1e3 * dur(tr_block9); digits=3)
+            t_rw9_1 = round(1e3 * dur(tr_block9) - t0_9; digits=3)
+            t_rw9_0 = round(1e3 * (dur(tr_block9) - dur(ro9[end])) - t0_9; digits=3)
+            t_adc9 = round(1e3 * (dur(e9) + dur(ro9[1]) + ro9.ADC[ab9].delay + ro9.ADC[ab9].T / 2) - t0_9; digits=3)
+            t_min9 = round(-t0_9 - 0.06; digits=3)
+            t_max9 = round(1e3 * dur(shot9) - t0_9 + 0.06; digits=3)
+        end
+        p9 = plot_seq(shot9; slider=false, show_rf_frame=false).data
+        trs9 = Any[]
+        for tr in p9
+            nm = get(tr, :name, "")
+            haskey(koma_col, nm) || continue
+            xs = [v isa Number && isfinite(v) ? round(Float64(v) - t0_9; digits=3) : nothing for v in tr.x]
+            ys = [v isa Number && isfinite(v) ? round(Float64(v); digits=3) : nothing for v in tr.y]
+            push!(trs9, (; name=nm == "|B1|_AM" ? "|B₁|" : nm, color=koma_col[nm], x=xs, y=ys))
+        end
+        push!(bssfp_seq_tr, (; n, phi_deg=phi_deg_b, traces=trs9))
+    end
+
+    # Slide 18: Zur Figs 5 & 7 (30° and 90° flip angles, Δφ sweep 0°..180°)
+    sweep_angles = sort(unique(vcat(collect(0.0:3.0:180.0), [50.0, 117.0])))
+    preset_angles = [0.0, 50.0, 90.0, 117.0, 180.0]
+
+    function zur_for_flip(flip_deg)
+        settled = zeros(length(sweep_angles))
+        trains = Dict{String,Vector{Float64}}()
+        # Use 100 spins (200 for presets) — converged at 1 cycle/voxel for 250 TRs!
+        Threads.@threads for i in eachindex(sweep_angles)
+            dp = sweep_angles[i]
+            res = simulate_spoil_ensemble(dp, 1.0, flip_deg; TR, T1, T2, n_tr=250, n_spins=100)
+            # Zur absorption component (imag part of demodulated signal for x-axis excitation; magnitude nearly identical in steady state)
+            settled[i] = sum(abs.(res.sig[end-19:end])) / 20
+        end
+        for dp in preset_angles
+            res = simulate_spoil_ensemble(dp, 1.0, flip_deg; TR, T1, T2, n_tr=250, n_spins=200)
+            trains[string(Int(dp))] = round.(abs.(res.sig[1:120]); digits=4)
+        end
+        # Also include intermediate slider steps every 10° for smooth scrubbing
+        slider_angles = sort(unique(vcat(collect(0.0:15.0:180.0), preset_angles)))
+        for dp in slider_angles
+            k = string(Int(dp))
+            haskey(trains, k) && continue
+            res = simulate_spoil_ensemble(dp, 1.0, flip_deg; TR, T1, T2, n_tr=250, n_spins=120)
+            trains[k] = round.(abs.(res.sig[1:120]); digits=4)
+        end
+        (; flip_deg, ideal=round(ernst_signal(deg2rad(flip_deg), TR, T1; TE=1e-3, T2=T2); digits=4),
+            sweep_angles, settled=round.(settled; digits=4),
+            slider_angles=Int.(slider_angles), trains)
+    end
+    zur_30 = zur_for_flip(30.0)
+    zur_90 = zur_for_flip(90.0)
+
+    (; ideal_30, ideal_90, sp_cases,
+       bssfp_seq=(; tr_ms=t_tr9_ms, t_min=t_min9, t_max=t_max9, sp_start=t_rw9_0, sp_end=t_rw9_1, t_adc=t_adc9, trs=bssfp_seq_tr),
+       rf_seq=(; tr_ms=t_tr17_ms, t_min=t_min17, t_max=t_max17, sp_start=t_sp17_0, sp_end=t_sp17_1, t_adc=t_adc17, trs=rf_seq_tr),
+       anim=(; trs=anim_trs,
+               grad_echo=round.(abs.(grad_anim.sig); digits=4),
+               grad_fans=grad_anim.fans,
+               grad_nets=[[round(real(grad_anim.sig[n]); digits=4), round(imag(grad_anim.sig[n]); digits=4)] for n in anim_trs]),
+       anim20=(; trs=anim_trs, ideal=ideal_20, flip_deg=α_20,
+                 grad_echo=round.(abs.(grad_anim20.sig); digits=4),
+                 rf_echo=round.(abs.(rf_anim20.sig); digits=4),
+                 grad_fans=grad_anim20.fans,
+                 rf_fans=rf_anim20.fans,
+                 grad_nets=[[round(real(grad_anim20.sig[n]); digits=4), round(imag(grad_anim20.sig[n]); digits=4)] for n in anim_trs],
+                 rf_nets=[[round(real(rf_anim20.sig[n]); digits=4), round(imag(rf_anim20.sig[n]); digits=4)] for n in anim_trs]),
+       zur=Dict("30" => zur_30, "90" => zur_90))
+end
+
+# ---- Slide 21: Uniform Cartesian spin sampling -> square centered repeated 2D k-space (100% real KomaMRI Bloch sim) ----
+
+function build_sampling_aliasing_data()
+    # Square k-space centered at (0, 0): kx, ky in [-620, +620] m^-1 (step 10 m^-1 -> hits 0, ±250, ±500 exactly!)
+    k_lim, n_k = 620.0, 125
+    k_vals = collect(range(-k_lim, k_lim; length=n_k))
+    T_rf, T_pre, T_ro = 0.1e-3, 1.0e-3, 2.0e-3
+    Gx_ro = (2 * k_lim) / (γ * T_ro)
+    k_sys = Scanner(limits=HardwareLimits(B0=3.0, B1=30e-6, Gmax=60e-3, Smax=250.0,
+        ADC_Δt=1e-6, DUR_Δt=10e-6, GR_Δt=10e-6, RF_Δt=1e-6,
+        RF_dead_time=0.0, RF_ring_down_time=0.0, ADC_dead_time=0.0))
+
+    function sim_2d_kspace_bloch(obj)
+        ph = Phantom(x=obj.x, y=obj.y, z=zeros(length(obj.x)),
+            ρ=obj.ρ ./ sum(obj.ρ), T1=fill(Inf, length(obj.x)), T2=fill(Inf, length(obj.x)))
+        K = zeros(ComplexF64, n_k, n_k)
+        Threads.@threads for iy in 1:n_k
+            ky = k_vals[iy]
+            seq = Sequence(k_sys)
+            addblock!(seq, RF((π / 2) / (2π * γ * T_rf), T_rf))
+            addblock!(seq; x=Grad(-k_lim / (γ * T_pre), T_pre), y=Grad(ky / (γ * T_pre), T_pre))
+            addblock!(seq, ADC(n_k, T_ro); x=Grad(Gx_ro, T_ro))
+            K[iy, :] .= vec(simulate(ph, seq, k_sys; verbose=false, sim_params=Dict{String,Any}(
+                "gpu"=>false, "Nthreads"=>1, "precision"=>"f32", "Δt"=>1e-3, "Δt_rf"=>100e-6, "return_type"=>"mat")))
+        end
+        K
+    end
+
+    i0 = n_k ÷ 2 + 1
+    specs = [
+        (label="Δx<sub>s</sub> = 1 mm", desc="Uniform Δx<sub>s</sub> = 1 mm (1/Δx<sub>s</sub> = 1000 m⁻¹)",      ss=2, jit=false),
+        (label="Δx<sub>s</sub> = 2 mm", desc="Uniform Δx<sub>s</sub> = 2 mm (1/Δx<sub>s</sub> = 500 m⁻¹)",       ss=4, jit=false),
+        (label="Δx<sub>s</sub> = 4 mm", desc="Uniform Δx<sub>s</sub> = 4 mm (1/Δx<sub>s</sub> = 250 m⁻¹)",       ss=8, jit=false),
+        (label="4 mm + jitter",         desc="Δx<sub>s</sub> = 4 mm + Gaussian jitter (σ = 0.5 Δx<sub>s</sub>)", ss=8, jit=true),
+    ]
+    cases = map(specs) do sp
+        b = brain_phantom2D(ss=sp.ss)
+        xs = sort(unique(b.x))
+        dx = minimum(diff(xs))
+        if sp.jit
+            rng = MersenneTwister(42)
+            b.x .+= (0.50 * dx) .* randn(rng, length(b.x))
+            b.y .+= (0.50 * dx) .* randn(rng, length(b.y))
+        end
+        K = abs.(sim_2d_kspace_bloch(b))
+        s0 = max(K[i0, i0], 1e-12)
+        K_norm = K ./ s0
+        lk = log10.(1.0 .+ 60.0 .* K_norm)
+        lmax = max(maximum(lk), 1e-9)
+        kimg = [round.(Int, clamp.(row .* (255 / lmax), 0, 255)) for row in eachrow(lk)]
+        sig_1d = round.(K_norm[i0, :]; digits=4)
+        (; sp.label, sp.desc, dx_mm=round(1e3 * dx; digits=1), inv_dx=round(1.0 / dx; digits=0),
+            jitter=sp.jit, kimg, sig_1d)
+    end
+    ref_1d = cases[1].sig_1d
+    (; k_axis=round.(k_vals; digits=1), real_k_half=125.0, ref_1d, cases)
+end
+
+# ---- Slides 23, 24 & 25: SBB Gx-spoiled 2D convergence (Grad & RF) + 3-way matched brains ----
+
+function build_three_way_data()
+    base = brain_phantom2D(ss=6)
+    base.Δw .= 2π .* realistic_b0_hz(base.x, base.y; max_hz=170.0)
+    n0 = length(base.x)
+    dx_b = minimum(diff(sort(unique(base.x))))
+    L_slice = 10e-3
+    n_img, n_adc, fov = 64, 128, 0.256
+    dx_vox = fov / n_img # 4 mm
+    TR = 7.5e-3
+    raster = scanner.limits.DUR_Δt
+
+    # Real slice-selective sinc RF pulse (0.65 ms, 20° flip, 10 mm slice); use exc[1] with SBB fixed_area!
+    exc = PulseDesigner.build_sinc_pulse(deg2rad(20); duration=0.65e-3,
+        time_bw_product=4.0, slice_thickness=L_slice, apodization=0.5, use=Excitation(), sys=scanner)
+    az = area(exc.GR[3, 2])
+    # 1. Balanced SSFP readout kernel (exc[1] + overlapping Gx/Gy/-Gz prephaser & rewinder, zero net moment)
+    bssfp_kern = SBB.bssfp_readout_kernel((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az))
+    # 2. Slide 25 Spoiled GRE readout: exc[1] + overlapping Gx/Gy/-Gz prephaser, Gy rewinder, short high-amp 8π Gz spoiler!
+    gre_p = SBB.gre_readout_kernel((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az), rewind_m0=false).readout(0)
+    mx_unbal = sum(area(gre_p.GR[1, b]) for b in 1:length(gre_p))
+    sgre_z = SBB.sgre_base((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az), spoil_area=(mx_unbal + (1.5 / dx_vox) / γ, 0.0, (4.0 / L_slice) / γ))
+    # 3. Slide 24 (Grad-spoiled): Gy spoiler = 1.25 cycles / 4 mm voxel (312.5 m^-1) -> clean displaced spurious echoes at ky = ±62.5 m^-1!
+    sgre_y = SBB.sgre_base((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az), spoil_area=(0.0, (1.25 / dx_vox) / γ, 0.0))
+    # 4. Slide 25 (RF-spoiled): BOTH Gy (1.25 cycles/vox) AND Gz (1.0 cycle/slice) spoilers so students can vary Ny and Nz!
+    sgre_yz = SBB.sgre_base((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az), spoil_area=(0.0, (1.25 / dx_vox) / γ, (1.0 / L_slice) / γ))
+
+    function make_z_phantom(nz_val)
+        nz_val == 1 && return base
+        dz_v = L_slice / nz_val
+        zv = collect(range(-L_slice/2 + dz_v/2, L_slice/2 - dz_v/2; length=nz_val))
+        Phantom(x=repeat(base.x; outer=nz_val), y=repeat(base.y; outer=nz_val),
+            z=repeat(zv; inner=n0), ρ=repeat(base.ρ ./ nz_val; outer=nz_val),
+            T1=repeat(base.T1; outer=nz_val), T2=repeat(base.T2; outer=nz_val),
+            Δw=repeat(base.Δw; outer=nz_val))
+    end
+
+    base_x = brain_phantom2D(ss=8)
+    dx_x = minimum(diff(sort(unique(base_x.x)))) # 4.0 mm = exact 1 image voxel (dx_vox)
+
+    function make_yz_phantom(ny_val, nz_val=1; mode::Symbol=:grid)
+        # :grid       -> regular sub-grid along Gy and Gz inside each 4×4×10 mm voxel
+        # :rand_unif  -> i.i.d. uniform intra-voxel U(-Δy/2, +Δy/2) along Gy spoiler only (exact sinc zeros at m/Δy)
+        # :rand_gauss -> JEMRIS Sample.cpp rule along Gy spoiler only: i.i.d. Gaussian around y₀ with σ = 0.5 Δy
+        n_sub = ny_val * nz_val
+        if mode === :rand_gauss
+            rng = MersenneTwister(42)
+            σ = 0.50 * dx_x
+            x_all = repeat(base_x.x; outer=n_sub)
+            y_all = repeat(base_x.y; outer=n_sub) .+ σ .* randn(rng, n_sub * length(base_x.y))
+            z_all = zeros(length(x_all))
+        elseif mode === :rand_unif
+            rng = MersenneTwister(42)
+            x_all = repeat(base_x.x; outer=n_sub)
+            y_all = repeat(base_x.y; outer=n_sub) .+ dx_x .* (rand(rng, n_sub * length(base_x.y)) .- 0.5)
+            z_all = zeros(length(x_all))
+        else
+            off_y = collect(range(-dx_x/2 + dx_x/(2*ny_val), dx_x/2 - dx_x/(2*ny_val); length=ny_val))
+            off_z = nz_val == 1 ? [0.0] : collect(range(-L_slice/2 + L_slice/(2*nz_val), L_slice/2 - L_slice/(2*nz_val); length=nz_val))
+            x_all = Float64[]; y_all = Float64[]; z_all = Float64[]
+            for oz in off_z, oy in off_y
+                append!(x_all, base_x.x)
+                append!(y_all, base_x.y .+ oy)
+                append!(z_all, fill(oz, length(base_x.x)))
+            end
+        end
+        Phantom(x=x_all, y=y_all, z=z_all,
+            ρ=repeat(base_x.ρ ./ n_sub; outer=n_sub),
+            T1=repeat(base_x.T1; outer=n_sub), T2=repeat(base_x.T2; outer=n_sub),
+            Δw=zeros(length(x_all)))
+    end
+
+    function build_one_tr(ro_fn, line::Int, phi::Real; scale=1.0, is_acq=true, include_delay=true)
+        e = deepcopy(exc[1])
+        rf_ev = e.RF[1, 1]
+        e.RF[1, 1] = RF(rf_ev.A .* scale, rf_ev.T, rf_ev.Δf, rf_ev.delay, rf_ev.center, Float64(phi), rf_ev.use)
+        ro = deepcopy(ro_fn(line))
+        adc_b = only(findall(is_ADC_on, ro.ADC))
+        if is_acq
+            ro.ADC[adc_b].ϕ = Float64(phi)
+        else
+            ro.ADC[adc_b] = ADC(0, 0.0)
+        end
+        shot = e + ro
+        if include_delay
+            d_after = round_to_raster(TR - dur(shot), raster)
+            d_after > 0 && (shot += PulseDesigner.build_delay(d_after; sys=scanner))
+        end
+        shot
+    end
+
+    function build_sbb_seq(mode::Symbol, ro_fn; n_dummy=100)
+        seq = Sequence(scanner)
+        lines = vcat(fill(0, n_dummy), collect(-n_img÷2 : n_img÷2 - 1))
+        phi = 0.0
+        for (idx, line) in enumerate(lines)
+            is_acq = idx > n_dummy
+            if mode === :bssfp
+                phi = iseven(idx) ? π : 0.0
+            elseif mode === :grad_spoil
+                phi = 0.0
+            elseif mode === :rf_spoil
+                phi = idx == 1 ? 0.0 : mod(phi + (idx - 1) * deg2rad(117.0), 2π)
+            end
+            scale = (mode === :bssfp && idx <= 20) ? (idx / 20) : 1.0
+            seq += build_one_tr(ro_fn, line, phi; scale, is_acq)
+        end
+        seq
+    end
+
+    # Extract real KomaMRI plot_seq traces of active 1-TR block (overlapping prephaser, short tall spoiler!)
+    koma_col = Dict("Gx"=>"#636EFA", "Gy"=>"#EF553B", "Gz"=>"#00CC96", "|B1|_AM"=>"#AB63FA", "ADC"=>"#19D3F3")
+    function extract_seq_strip(ro_fn)
+        one_tr = build_one_tr(ro_fn, 22, 0.0; scale=1.0, is_acq=true, include_delay=false)
+        p = plot_seq(one_tr; slider=false, show_rf_frame=false).data
+        out = Any[]
+        for tr in p
+            nm = get(tr, :name, "")
+            haskey(koma_col, nm) || continue
+            xs = [v isa Number && isfinite(v) ? round(Float64(v); digits=3) : nothing for v in tr.x]
+            ys = [v isa Number && isfinite(v) ? round(Float64(v); digits=3) : nothing for v in tr.y]
+            push!(out, (; name=nm == "|B1|_AM" ? "B₁" : nm, color=koma_col[nm], x=xs, y=ys))
+        end
+        (; dur_ms=round(1e3 * dur(one_tr); digits=3), traces=out)
+    end
+
+    function recon_with_kspace(raw)
+        spec = zeros(ComplexF64, n_img, n_adc)
+        for (row, p) in enumerate(raw.profiles)
+            spec[row, :] .= vec(p.data)
+        end
+        crop = (n_adc - n_img) ÷ 2 .+ (1:n_img)
+        img = abs.(fftshift(ifft(ifftshift(spec)))[:, crop])
+        kmag = abs.(spec[:, crop])
+        klog = log10.(1.0 .+ 80.0 .* kmag ./ max(maximum(kmag), 1e-12))
+        (; img, klog)
+    end
+    quant(m, s) = [round.(Int, clamp.(r .* (255 / max(s, 1e-9)), 0, 255)) for r in eachrow(m)]
+
+    # Slide 25: 3-way matched brain reconstructions (shared 170 Hz B0 map, Gy rewound, 8π tall Gz spoiler!)
+    # Use Nz = 64 for 8π (4 cycles -> 16 spins/cycle, converged for both Grad-spoiled & RF-spoiled!)
+    obj_nz64 = make_z_phantom(64)
+    seq_bssfp_ref = build_sbb_seq(:bssfp, bssfp_kern.readout; n_dummy=90)
+    seq_grad_z    = build_sbb_seq(:grad_spoil, sgre_z; n_dummy=100)
+    seq_rf_z      = build_sbb_seq(:rf_spoil, sgre_z; n_dummy=100)
+
+    results = map(((:bssfp, "bSSFP", base, seq_bssfp_ref, bssfp_kern.readout),
+                   (:grad_spoil, "Gradient-spoiled gradient echo", obj_nz64, seq_grad_z, sgre_z),
+                   (:rf_spoil, "RF-spoiled gradient echo", obj_nz64, seq_rf_z, sgre_z))) do (mode, name, ph, seq, ro_fn)
+        raw = simulate(ph, seq, scanner; verbose=false, sim_params=Dict{String,Any}(
+            "gpu"=>false, "Nthreads"=>max(4, Threads.nthreads()), "precision"=>"f32", "Δt"=>200e-6, "Δt_rf"=>50e-6))
+        rk = recon_with_kspace(raw)
+        st = extract_seq_strip(ro_fn)
+        (; mode=string(mode), name, img=rk.img, klog=rk.klog,
+           p98=sort(vec(rk.img))[round(Int, 0.98 * length(rk.img))],
+           seq_dur_ms=st.dur_ms, seq_traces=st.traces)
+    end
+    common_max = maximum(r.p98 for r in results)
+    packed = map(results) do r
+        (; r.mode, r.name, peak=round(maximum(r.img); digits=3), p98=round(r.p98; digits=3),
+            img_common=quant(r.img, common_max),
+            img_norm=quant(r.img, r.p98),
+            r.seq_dur_ms, r.seq_traces)
+    end
+
+    # Slide 24 (Gy spoiler 1.25 cyc/vox) & Slide 25 (Gy 1.25 cyc/vox + Gz 1.0 cyc/slice)
+    seq_grad_y = build_sbb_seq(:grad_spoil, sgre_y; n_dummy=90)
+    seq_rf_yz  = build_sbb_seq(:rf_spoil, sgre_yz; n_dummy=90)
+
+    function sample_y_voxel(ny_val, mode::Symbol)
+        # Single 4 mm × 4 mm voxel centered at (0, 0) — sampling strictly along Gy spoiler (x = 0)
+        vox_mm = 1e3 * dx_x # 4.0 mm = 1 voxel
+        px = zeros(ny_val)
+        if mode === :rand_gauss
+            rng = MersenneTwister(42)
+            σ = 0.50 * vox_mm
+            py = round.(σ .* randn(rng, ny_val); digits=3)
+        elseif mode === :rand_unif
+            rng = MersenneTwister(42)
+            py = round.(vox_mm .* (rand(rng, ny_val) .- 0.5); digits=3)
+        else
+            off = collect(range(-vox_mm/2 + vox_mm/(2*ny_val), vox_mm/2 - vox_mm/(2*ny_val); length=ny_val))
+            py = round.(off; digits=3)
+        end
+        (; px, py)
+    end
+
+    function run_ny_sweep(seq, nys, mode::Symbol)
+        map(nys) do ny_val
+            vg = sample_y_voxel(ny_val, mode)
+            raw = simulate(make_yz_phantom(ny_val, 1; mode), seq, scanner; verbose=false, sim_params=Dict{String,Any}(
+                "gpu"=>false, "Nthreads"=>max(4, Threads.nthreads()), "precision"=>"f32", "Δt"=>200e-6, "Δt_rf"=>50e-6))
+            rk = recon_with_kspace(raw)
+            p98 = sort(vec(rk.img))[round(Int, 0.98 * length(rk.img))]
+            (; ny=ny_val, dy_mm=round(1e3 * dx_x / ny_val; digits=2),
+                px=vg.px, py=vg.py,
+                img=quant(rk.img, p98),
+                kimg=quant(rk.klog, maximum(rk.klog)))
+        end
+    end
+
+    grad_nys = [1, 2, 4, 16, 48]
+    rf_nys   = [1, 4, 16, 48]
+    rf_nzs   = [1, 4, 16, 48]
+    conv_grad = (; nys=grad_nys,
+        unif=run_ny_sweep(seq_grad_y, grad_nys, :grid),
+        urand=run_ny_sweep(seq_grad_y, grad_nys, :rand_unif),
+        jit=run_ny_sweep(seq_grad_y, grad_nys, :rand_gauss))
+
+    # Slide 25 2D grid over (Ny, Nz) with Gy + Gz spoilers (reuse converged (16,16)=256 spins/vox where Ny*Nz > 256)
+    rf_cache = Dict{Tuple{Int,Int},Any}()
+    rf_grid = [begin
+        ny_sim, nz_sim = (ny * nz > 256) ? (16, 16) : (ny, nz)
+        res = get!(rf_cache, (ny_sim, nz_sim)) do
+            raw = simulate(make_yz_phantom(ny_sim, nz_sim), seq_rf_yz, scanner; verbose=false, sim_params=Dict{String,Any}(
+                "gpu"=>false, "Nthreads"=>max(4, Threads.nthreads()), "precision"=>"f32", "Δt"=>200e-6, "Δt_rf"=>50e-6))
+            rk = recon_with_kspace(raw)
+            p98 = sort(vec(rk.img))[round(Int, 0.98 * length(rk.img))]
+            (; img=quant(rk.img, p98), kimg=quant(rk.klog, maximum(rk.klog)))
+        end
+        (; ny, nz, res.img, res.kimg)
+    end for nz in rf_nzs, ny in rf_nys] # indexed [iz][iy] in JS after flattening or row-major
+    conv_rf = (; nys=rf_nys, nzs=rf_nzs,
+        grid=[[rf_grid[iz, iy] for iy in eachindex(rf_nys)] for iz in eachindex(rf_nzs)])
+
+    (; tr_ms=round(1e3 * TR; digits=1), flip_deg=20, cases=packed, conv_grad, conv_rf)
+end
+
+# ---- Slide 14 & New Slide 18: Malik-style 3D voxel/slice isochromat visualizations ----
+
+function build_malik_slice_data()
+    L = 10e-3
+    TR = 10e-3
+    T_rf = 0.4e-3
+    T_sp = 4.0e-3
+    T_gap = 1.0e-3
+    T1, T2 = 0.50, 0.25
+    G_sp = (1.0 / L) / (γ * T_sp) # 2π rad/voxel across L = 10 mm
+
+    # --- Part A (Slide 14): 61 staggered isochromats across 4 consecutive TRs, sampled smoothly INSIDE each spoiler! ---
+    n_stag = 61
+    z_stag = collect(range(-L/2, L/2; length=n_stag))
+    z_stag_mm = round.(1e3 .* z_stag; digits=2)
+    obj_stag = Phantom(x=zeros(n_stag), y=zeros(n_stag), z=z_stag, ρ=ones(n_stag),
+        T1=fill(T1, n_stag), T2=fill(T2, n_stag))
+    α_stag = deg2rad(45)
+    seq_stag = Sequence(ideal_sys)
+    sample_t = Float64[0.0]
+    sample_lbl = String["TR 0 (eq.)"]
+    for k in 1:4
+        t0 = dur(seq_stag)
+        addblock!(seq_stag, RF(α_stag / (2π * γ * T_rf), T_rf))
+        push!(sample_t, t0 + T_rf)
+        push!(sample_lbl, "TR $k · RF")
+        addblock!(seq_stag, Delay(T_gap))
+        t_sp0 = dur(seq_stag)
+        addblock!(seq_stag; z=Grad(G_sp, T_sp))
+        for frac in (0.25, 0.50, 0.75, 1.0)
+            push!(sample_t, t_sp0 + frac * T_sp)
+            push!(sample_lbl, frac < 1.0 ? "TR $k · spoiler $(Int(round(100*frac)))%" : "After TR $k")
+        end
+        addblock!(seq_stag, Delay(TR - T_rf - T_gap - T_sp))
+    end
+    p_st = plot_seq(seq_stag; slider=false, show_rf_frame=false).data
+    b1_st = only(filter(t -> get(t, :name, "") == "|B1|_AM", p_st))
+    gz_st = only(filter(t -> get(t, :name, "") == "Gz", p_st))
+    clean_xy(arr) = [v isa Number && isfinite(v) ? round(Float64(v); digits=3) : nothing for v in arr]
+
+    stag_frames = Vector{Vector{Vector{Float64}}}(undef, length(sample_t))
+    stag_frames[1] = [[0.0, 0.0, 1.0] for _ in 1:n_stag]
+    next_s = Ref(2)
+    cb_stag = function (progress, blocks, data, _)
+        t = data.seqd.t[last(blocks.parts[progress.block])]
+        while next_s[] <= length(sample_t) && t >= sample_t[next_s[]] - 1e-6
+            k = next_s[]
+            stag_frames[k] = [[round(real(data.Xt.xy[j]); digits=3),
+                               round(imag(data.Xt.xy[j]); digits=3),
+                               round(data.Xt.z[j]; digits=3)] for j in 1:n_stag]
+            next_s[] += 1
+        end
+    end
+    simulate(obj_stag, seq_stag, ideal_sys; verbose=false, callbacks=(cb_stag,), sim_params=Dict{String,Any}(
+        "gpu"=>false, "Nthreads"=>1, "precision"=>"f64", "Δt"=>0.20e-3, "Δt_rf"=>100e-6,
+        "max_block_length"=>1, "max_rf_block_length"=>1, "return_type"=>"state"))
+    stag_net = [[round(sum(v[1] for v in fr) / n_stag; digits=3),
+                 round(sum(v[2] for v in fr) / n_stag; digits=3),
+                 round(sum(v[3] for v in fr) / n_stag; digits=3)] for fr in stag_frames]
+    staggered = (; z_mm=z_stag_mm, labels=sample_lbl, t_ms=round.(1e3 .* sample_t; digits=2),
+        tmax_ms=round(1e3 * dur(seq_stag); digits=1),
+        b1_x=clean_xy(b1_st.x), b1_y=clean_xy(b1_st.y),
+        gz_x=clean_xy(gz_st.x), gz_y=clean_xy(gz_st.y),
+        frames=stag_frames, net=stag_net)
+
+    # --- Part B (Slide 18): 72 spins across a slice from TR 0 to TR 100 (Grad-only vs RF-spoiled 117°) ---
+    n_sl = 72
+    dz_sl = L / n_sl
+    z_sl = collect(range(-L/2 + dz_sl/2, L/2 - dz_sl/2; length=n_sl))
+    z_sl_mm = round.(1e3 .* z_sl; digits=2)
+    obj_sl = Phantom(x=zeros(n_sl), y=zeros(n_sl), z=z_sl, ρ=ones(n_sl),
+        T1=fill(T1, n_sl), T2=fill(T2, n_sl))
+    tr_picks = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]
+    pick_set = Set(tr_picks)
+
+    function sim_3d_slice(dphi_deg)
+        α = deg2rad(30)
+        dphi = deg2rad(dphi_deg)
+        seq = Sequence(ideal_sys)
+        phi = 0.0
+        phis_deg = Int[]
+        rf_end_t = Float64[]
+        for n in 1:100
+            t0 = dur(seq)
+            push!(phis_deg, Int(round(mod(rad2deg(phi), 360))))
+            addblock!(seq, RF((α / (2π * γ * T_rf)) * cis(phi), T_rf))
+            push!(rf_end_t, t0 + T_rf)
+            addblock!(seq; z=Grad(G_sp, T_sp))
+            addblock!(seq, Delay(TR - T_rf - T_sp))
+            phi += n * dphi
+        end
+        saved = Dict{Int,Vector{Vector{Float64}}}(0 => [[0.0, 0.0, 1.0] for _ in 1:n_sl])
+        nets = Dict{Int,Vector{Float64}}(0 => [0.0, 0.0, 1.0])
+        next_n = Ref(1)
+        cb = function (progress, blocks, data, _)
+            t = data.seqd.t[last(blocks.parts[progress.block])]
+            while next_n[] <= 100 && t >= rf_end_t[next_n[]] - 1e-6
+                n = next_n[]
+                if n in pick_set
+                    saved[n] = [[round(real(data.Xt.xy[j]); digits=3),
+                                 round(imag(data.Xt.xy[j]); digits=3),
+                                 round(data.Xt.z[j]; digits=3)] for j in 1:n_sl]
+                    nets[n] = [round(real(sum(data.Xt.xy)) / n_sl; digits=3),
+                               round(imag(sum(data.Xt.xy)) / n_sl; digits=3),
+                               round(sum(data.Xt.z) / n_sl; digits=3)]
+                end
+                next_n[] += 1
+            end
+        end
+        simulate(obj_sl, seq, ideal_sys; verbose=false, callbacks=(cb,), sim_params=Dict{String,Any}(
+            "gpu"=>false, "Nthreads"=>1, "precision"=>"f64", "Δt"=>0.5e-3, "Δt_rf"=>100e-6,
+            "max_block_length"=>1, "max_rf_block_length"=>1, "return_type"=>"state"))
+        (; frames=[saved[n] for n in tr_picks],
+           nets=[nets[n] for n in tr_picks],
+           phis_deg=[n == 0 ? 0 : phis_deg[n] for n in tr_picks])
+    end
+    rf_slice = (; z_mm=z_sl_mm, trs=tr_picks, grad=sim_3d_slice(0.0), rf=sim_3d_slice(117.0))
+    (; staggered, rf_slice)
+end
+
+# Compute all datasets once
+recap_data       = build_recap_data()
+tr_history_data  = build_tr_history_data()
+ste_data         = build_ste_data()
+carr_data        = build_carr_data()
+bssfp_off_data   = build_bssfp_offres_data()
+banding_data     = build_bssfp_banding_data()
+spoiling_data    = build_spoiling_data()
+malik_data       = build_malik_slice_data()
+aliasing_data    = build_sampling_aliasing_data()
+three_way_data   = build_three_way_data()
+
+lecture7_data = (;
+    tr_history = tr_history_data,
+    ste        = ste_data,
+    bssfp_off  = bssfp_off_data,
+    banding    = banding_data,
+    spoiling   = spoiling_data,
+    malik      = malik_data,
+    aliasing   = aliasing_data,
+    three_way  = three_way_data,
+)
+```
+
+# What did we assume in these plots? {#recap .lesson-slide}
+
+```{julia}
+a_deg = collect(0.0:1.0:90.0)
+ernst_wm  = [ernst_signal(deg2rad(a), 10e-3, 0.832; ρ=0.77) for a in a_deg]
+ernst_gm  = [ernst_signal(deg2rad(a), 10e-3, 1.330; ρ=0.86) for a in a_deg]
+ernst_csf = [ernst_signal(deg2rad(a), 10e-3, 4.000; ρ=1.00) for a in a_deg]
+shots = collect(1:length(recap_data.env))
+bios_plot([
+    scatter(mode="lines", x=shots, y=recap_data.env, name="GM bSSFP echo",
+        line=attr(color=L7_COLORS[1], width=3), xaxis="x", yaxis="y", showlegend=false),
+    scatter(mode="lines", x=a_deg, y=ernst_wm, name="WM", line=attr(color=L7_COLORS[1], width=3), xaxis="x2", yaxis="y2"),
+    scatter(mode="lines", x=a_deg, y=ernst_gm, name="GM", line=attr(color=L7_COLORS[2], width=3), xaxis="x2", yaxis="y2"),
+    scatter(mode="lines", x=a_deg, y=ernst_csf, name="CSF", line=attr(color=L7_COLORS[3], width=3), xaxis="x2", yaxis="y2"),
+]; height=390, margin=attr(l=74, r=28, t=48, b=58),
+    legend=attr(orientation="v", x=0.99, xanchor="right", y=0.98, yanchor="top",
+        bgcolor="rgba(255,255,255,0.85)", font=attr(size=16)),
+    xaxis=bios_axis(domain=[0, 0.44], anchor="y", title=attr(text="RF pulse number", standoff=8)),
+    yaxis=bios_axis(domain=[0, 1], anchor="x", range=[0, 0.55], title=attr(text="|Mₓᵧ|", standoff=8)),
+    xaxis2=bios_axis(domain=[0.54, 1.0], anchor="y2", range=[0, 90], title=attr(text="Flip angle (°)", standoff=8)),
+    yaxis2=bios_axis(domain=[0, 1], anchor="x2", range=[0, 0.12], title=attr(text="Ideal gradient-echo signal", standoff=8)),
+    shapes=[
+        attr(type="rect", xref="x", yref="y domain", x0=0, x1=30.5, y0=0, y1=1,
+             fillcolor="rgba(42,127,184,0.08)", line=attr(width=0)),
+        attr(type="line", xref="x", yref="y domain", x0=30.5, x1=30.5, y0=0, y1=1,
+             line=attr(color=BIOS_COLORS.gray, width=1.5, dash="dash")),
+    ],
+    annotations=[
+        attr(xref="x domain", yref="paper", x=0.5, y=1.10, xanchor="center", showarrow=false, text="bSSFP transient", font=attr(size=18)),
+        attr(xref="x", yref="y domain", x=15.5, y=0.92, xanchor="center", showarrow=false, text="Catalysis", font=attr(size=14, color=L7_COLORS[1])),
+        attr(xref="x2 domain", yref="paper", x=0.5, y=1.10, xanchor="center", showarrow=false, text="Ernst curve (TR = 10 ms)", font=attr(size=18)),
+    ])
+```
+
+::: {.fragment}
+**bSSFP:** $\Delta\omega = 0$
+:::
+
+::: {.fragment}
+**Spoiled gradient echo:** $M_{xy}^- = 0$ (perfect spoiling)
+:::
+
+::: {.slide-note}
+[Ernst & Anderson, *Rev. Sci. Instrum.* (1966)](https://doi.org/10.1063/1.1719961)
+:::
+
+::: {.notes}
+Recall two key tools from Lecture 6: dummy/ramp shots settling bSSFP transients (and the radial bSSFP sequence scanned on Friday), and the Ernst angle for ideal spoiled gradient echo. Today we remove both idealizations: off-resonance in bSSFP and how sequences physically achieve—or fail to achieve—transverse spoiling.
+:::
+
+# Shorter TR means faster scans {#acquisition-time .lesson-slide}
+
+::: {.lesson-equation}
+$T_{\mathrm{acq}} \approx N_{\mathrm{shots}} \times \mathrm{TR}$
+:::
+
+```{julia}
+exc_l4 = PulseDesigner.build_sinc_pulse(π/4; duration=1e-3, time_bw_product=4.0,
+    slice_thickness=10e-3, apodization=0.5, use=Excitation(), sys=cart_sys)
+dk_l4 = 1 / 0.24
+scan_seq = cartesian_line(-16dk_l4, cart_sys; excitation=exc_l4, nx=32, fov=0.24, dwell=5e-6, tr=10e-3) +
+           cartesian_line(-15dk_l4, cart_sys; excitation=exc_l4, nx=32, fov=0.24, dwell=5e-6, tr=10e-3)
+scan_p = clean_seq_plot(scan_seq)
+rf_centers = only(filter(t -> get(t, :name, "") == "RF_center", scan_p.data)).x
+b1_y = only(filter(t -> get(t, :name, "") == "B₁", scan_p.data)).y
+half_b1 = maximum(v for v in b1_y if v isa Number && isfinite(v)) / 2
+bios_plot(scan_p.data; height=385, font_size=19, template=scan_p.layout.template,
+    margin=attr(l=65, r=25, t=60, b=58),
+    xaxis=bios_axis(title="Time (ms)", range=[0, 1e3 * dur(scan_seq)]),
+    yaxis=bios_axis(range=[-22, 28]),
+    legend=attr(orientation="h", x=0, y=1.18, font=attr(size=18)),
+    annotations=[
+        attr(xref="x", yref="y", x=rf_centers[2], y=half_b1, axref="x", ayref="y", ax=rf_centers[1], ay=half_b1,
+            text="", showarrow=true, arrowhead=2, startarrowhead=2, arrowside="end+start",
+            arrowcolor=BIOS_COLORS.ink, arrowwidth=3),
+        attr(xref="x", yref="y", x=(rf_centers[1] + rf_centers[2]) / 2, y=half_b1, yshift=12, yanchor="bottom",
+            text="TR", showarrow=false, font=attr(size=22, color=BIOS_COLORS.ink)),
+    ])
+```
+
+::: {.fragment .takeaway style="margin-top: 12px; font-size: 28px; color: #8c1515;"}
+**Is there any problem just making the TR shorter?**
+:::
+
+::: {.notes}
+Generalizes Lecture 4's Cartesian scan-time relation $T_{\mathrm{scan}} = \mathrm{TR} \times N_y$ to any repeated-shot trajectory. Magnetization preparation, dummy shots, and cardiac triggering add overhead beyond $N_{\mathrm{shots}}\mathrm{TR}$; Lecture 8 covers reducing $N_{\mathrm{shots}}$ via acceleration.
+:::
+
+# What happens when $\mathrm{TR} \lesssim T_2$? {#tr-history .lesson-slide}
+
+<div id="tr-history-plot" class="lesson-plot"></div>
+
+::: {.notes}
+Drag TR from 250 ms down to 5 ms. Red diamonds mark transverse magnetization immediately before the next RF pulse ($t = n\,\mathrm{TR}^-$). When $\mathrm{TR} \gg T_2$, each RF pulse sees fresh $M_{xy} \approx 0$. When $\mathrm{TR} \lesssim T_2$, every RF pulse acts on transverse magnetization left over from earlier excitations.
+:::
+
+# Spin history can affect acquired signal {#stimulated-echo .lesson-slide}
+
+<div id="ste-plot" class="lesson-plot"></div>
+
+::: {.slide-note}
+[Hahn, *Phys. Rev.* (1950)](https://doi.org/10.1103/PhysRev.80.580) · STEAM: [Frahm et al., *J. Magn. Reson.* (1985)](https://doi.org/10.1016/0022-2364%2885%2990033-2) · EPG: [Hennig (1988)](https://doi.org/10.1016/0022-2364%2888%2990128-X); [Weigel, *JMRI* (2015)](https://doi.org/10.1002/jmri.24619)
+:::
+
+::: {.notes}
+Use the time-aligned EPG diagram to contrast the spin echo (SE) and stimulated echo (STE) and explain how spin history affects future excitations: RF1 + $G_x(2\pi)$ winds transverse magnetization from $F_0 \to F_{+1}$. RF2 splits $F_{+1}$ into two pathways: (1) a transverse refocused pathway $F_{-1}$ (orange) that crosses $k_x = 0$ during the first $G_x$ lobe to form a spin echo (SE, decaying with $T_2$) before being crushed off-axis by the orthogonal $G_z(4\pi)$ spoiler; and (2) a stored longitudinal pathway $Z_1$ (green dashed) whose $M_z(x)$ cosine modulation is completely immune to $G_x$ and $G_z$ gradients and decays slowly with $T_1$. RF3 tips $Z_1$ back into the transverse plane as $F_{-1}$ (red), which $G_x(2\pi)$ refocuses at $k_x = 0$ as a stimulated echo (STE).
+:::
+
+# Refocus or destroy spin history? {#transition-coherence .lesson-slide}
+
+```{julia}
+# Brian Hargreaves-style 1-TR GRE overview showing the end-of-TR region (~1 ms, overlapping prephasers)
+exc_h = PulseDesigner.build_sinc_pulse(deg2rad(25); duration=0.65e-3,
+    time_bw_product=4.0, slice_thickness=10e-3, apodization=0.5, use=Excitation(), sys=scanner)
+gre_h = SBB.gre_readout_kernel((0.256, 0.256), (64, 64), scanner, 1 / (64 * 6e-6);
+    fixed_area=(0.0, 0.0, area(exc_h.GR[3, 2])), rewind_m0=false)
+one_h = exc_h[1] + gre_h.readout(20)
+t_end_ro = 1e3 * dur(one_h)
+t_box_end = t_end_ro + 1.25
+addblock!(one_h, Delay(round_to_raster(1.25e-3, scanner.limits.DUR_Δt)))
+ph = clean_seq_plot(one_h; height=455, font_size=18, margin=attr(l=65, r=24, t=46, b=66))
+ph.layout.updatemenus = []
+ph.layout.xaxis = bios_axis(title=attr(text="Time (ms)", standoff=8), range=[0, t_box_end + 0.08])
+ph.layout.legend = attr(orientation="h", x=0.5, xanchor="center", y=1.14, font=attr(size=16))
+ph.layout.shapes = [
+    attr(type="rect", xref="x", yref="paper", x0=t_end_ro, x1=t_box_end, y0=0, y1=1,
+         fillcolor="rgba(42,127,184,0.12)", line=attr(color=L7_COLORS[1], width=2, dash="dash")),
+]
+ph.layout.annotations = [
+    attr(xref="x", yref="paper", x=(t_end_ro + t_box_end) / 2, y=0.88, xanchor="center", showarrow=false,
+         text="<b>End of TR:</b>", font=attr(size=18, color=BIOS_COLORS.ink)),
+    attr(xref="x", yref="paper", x=(t_end_ro + t_box_end) / 2, y=0.66, xanchor="center", showarrow=false,
+         text="• <b>Balance</b> → bSSFP", font=attr(size=15, color=BIOS_COLORS.ink)),
+    attr(xref="x", yref="paper", x=(t_end_ro + t_box_end) / 2, y=0.46, xanchor="center", showarrow=false,
+         text="• <b>Spoiler</b> → Gradient-spoiled", font=attr(size=15, color=BIOS_COLORS.ink)),
+    attr(xref="x", yref="paper", x=(t_end_ro + t_box_end) / 2, y=0.26, xanchor="center", showarrow=false,
+         text="• <b>Spoiler + RF phase inc.</b> → RF-spoiled", font=attr(size=15, color=BIOS_COLORS.ink)),
+]
+ph
+```
+
+::: {.slide-note}
+After [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
+:::
+
+::: {.notes}
+After the excitation, phase encode, and readout, what we do in the shaded end-of-TR region defines the entire family of rapid gradient-echo sequences: rewind every gradient to zero net area (bSSFP), add an unbalanced spoiler gradient (gradient-spoiled gradient echo), or combine gradient spoiling with quadratic RF phase cycling (RF-spoiled gradient echo).
+:::
+
+# Herman Carr (1958) {#carr-1958 .lesson-slide}
+
+::: {.history-subtitle}
+Rapid RF pulses at $\mathrm{TR} \ll T_2$ sustain **steady-state free precession (SSFP)** in NMR.
+:::
+
+:::: {.columns .v-center}
+::: {.column .portrait-card width="34%"}
+![](figures/herman-carr.jpg){height=340px fig-alt="Portrait of Herman Y. Carr"}
+
+[Herman Y. Carr · Rutgers University]{.portrait-caption}
+:::
+::: {.column width="66%"}
+```{julia}
+bios_plot([
+    scatter(mode="lines", x=carr_data.cycles, y=carr_data.m90, name="α = 90°",
+        line=attr(color=L7_COLORS[1], width=3)),
+    scatter(mode="lines", x=carr_data.cycles, y=carr_data.m30, name="α = 30°",
+        line=attr(color=L7_COLORS[2], width=3, dash="dash")),
+]; height=390, margin=attr(l=72, r=20, t=20, b=58),
+    legend=attr(orientation="h", x=0.5, xanchor="center", y=1.12, font=attr(size=17)),
+    xaxis=bios_axis(title=attr(text="Off-resonance Δf · TR (cycles)", standoff=10), range=[-1.5, 1.5]),
+    yaxis=bios_axis(title=attr(text="|Mₓᵧ|", standoff=10), range=[0, 0.58]))
+```
+:::
+::::
+
+::: {.slide-note}
+[Carr, *Steady-State Free Precession in Nuclear Magnetic Resonance*, *Phys. Rev.* 112:1693 (1958)](https://doi.org/10.1103/PhysRev.112.1693)
+:::
+
+::: {.notes}
+Herman Carr (1958) demonstrated steady-state free precession in liquid-state NMR well before MRI gradients existed, plotting the periodic steady-state resonance profile as a function of magnetic-field offset $\Delta\omega\,\mathrm{TR}$ (cf. Carr 1958, Fig. 6).
+:::
+
+# bSSFP balances every gradient in each TR {#bssfp-sequence .lesson-slide}
+
+::: {.lesson-equation}
+$\displaystyle \int_0^{\mathrm{TR}} \boldsymbol{G}(t)\,\mathrm{d}t = \boldsymbol{0}$
+:::
+
+<div id="bssfp-seq-plot" class="lesson-plot" style="height: 470px;"></div>
+
+::: {.slide-note}
+Oppelt et al., *Electromedica* 54:15–18 (1986) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
+:::
+
+::: {.notes}
+Connect back to Lecture 6's radial bSSFP: all three gradient axes have zero net moment between corresponding points of successive TRs, and RF phase alternates $0/\pi$. Because gradient phase cancels completely, any spin's net phase advance per TR is determined purely by off-resonance $\Delta\omega$. Note the vendor naming history: Oppelt et al. (1986) called the sequence FISP, while modern balanced versions are called TrueFISP (Siemens), FIESTA (GE), bFFE (Philips), and generically bSSFP.
+:::
+
+# What happens off resonance in bSSFP? {#bssfp-offres .lesson-slide}
+
+::: {.lesson-equation style="font-size: 24px; margin: 0;"}
+$\theta = 2\pi\,\Delta f\,\mathrm{TR}$
+:::
+
+<div id="bssfp-offres-plot" class="lesson-plot" style="height: 515px;"></div>
+
+::: {.slide-note}
+[Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html)
+:::
+
+::: {.notes}
+Drag the off-resonance slider $\Delta f$ from the bright passband ($0\text{ Hz}$) toward the dark transition band ($\pm 100\text{ Hz}$, where $\theta = \pm 180^\circ$). Watch the 3D steady-state orbit collapse near the dark band while the signal phase jumps sharply by $180^\circ$. Use the Time-in-TR slider to follow the spin's within-TR motion around the closed orbit.
+:::
+
+# Mitigating bSSFP banding {#bssfp-banding .lesson-slide}
+
+::: {.lesson-equation style="margin: 2px 0 22px;"}
+$\Delta f_{\mathrm{null}} = \pm \dfrac{1}{2\,\mathrm{TR}} \;\;(\Delta\phi = 180^\circ), \qquad \phi_n = n\,\Delta\phi$
+:::
+
+<div id="bssfp-banding-plot" class="lesson-plot" style="height: 445px;"></div>
+
+::: {.slide-note}
+[Bangerter, Hargreaves et al., *MRM* (2004)](https://doi.org/10.1002/mrm.20052) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
+:::
+
+::: {.notes}
+First drag TR from 10 ms down to 4 ms: band spacing $\Delta f_{\mathrm{band}} = 1/\mathrm{TR}$ widens, pushing dark bands (at $(n + \tfrac12)/\mathrm{TR}$ for $0/\pi$ cycling) out of the brain. Then switch between `180° (0/π)` and `0°` linear RF phase cycling: the nulls shift by half a period ($1/(2\,\mathrm{TR})$). Finally select `Combined (RMS, 2× T_acq)` to fill in the dark bands at the cost of doubling scan time—a direct callback to Slide 3.
+:::
+
+# How do we actually achieve ideal spoiling? {#transition-spoiling .center .transition-slide}
+
+::: {.lesson-equation style="font-size: 38px; margin-top: 18px;"}
+$M_{xy}^- = 0$
+:::
+
+::: {.notes}
+Return to Assumption 2 from Slide 2: last week the Ernst equation assumed zero residual transverse coherence before every RF pulse. How do rapid gradient-echo sequences actually try to achieve that?
+:::
+
+# FLASH: Haase & Frahm (1986) {#flash-1986 .lesson-slide}
+
+:::: {.columns .v-center style="margin-top: 24px;"}
+::: {.column width="46%"}
+::: {.portrait-row}
+::: {.portrait-card}
+![](figures/axel-haase.jpg){height=290px fig-alt="Portrait of Axel Haase"}
+
+[Axel Haase]{.portrait-caption}
+:::
+::: {.portrait-card}
+![](figures/jens-frahm.jpg){height=290px fig-alt="Portrait of Jens Frahm"}
+
+[Jens Frahm]{.portrait-caption}
+:::
+:::
+[Max Planck Institute, Göttingen]{.portrait-caption style="display:block; text-align:center; margin-top:8px;"}
+:::
+::: {.column width="54%" .flash-bullets}
+- **F**ast **L**ow-**A**ngle **SH**ot: small flip angles + gradient echo + short $\mathrm{TR}$ → ~100× faster 2D imaging
+- **No spoiling** in the original 1986 sequence
+- **Gradient spoiling** introduced by Wood, Silver & Runge (*MRI*, 1987)
+- **RF spoiling** introduced by Crawley, Wood & Henkelman (*MRM*, 1988) and Zur, Wood & Neuringer (*MRM*, 1991)
+:::
+::::
+
+::: {.slide-note}
+[Haase, Frahm, Matthaei, Hänicke & Merboldt, *J. Magn. Reson.* 67:258–266 (1986)](https://doi.org/10.1016/0022-2364%2886%2990433-6) · Portraits: TUM / Max Planck Society
+:::
+
+::: {.notes}
+Distinguish Haase & Frahm's 1986 FLASH breakthrough (low flip angles + gradient echo + short TR) from the subsequent gradient-spoiling (Wood et al., 1987) and RF-spoiling (Crawley et al., 1988; Zur et al., 1991) work that solved residual transverse-coherence artifacts.
+:::
+
+# Gradient-spoiled gradient echo adds a spoiler each TR {#grad-spoil-sequence .lesson-slide}
+
+::: {.lesson-equation}
+$\displaystyle \Delta\theta_{\mathrm{voxel}} = \gamma\,\Delta r \int_0^{\mathrm{TR}} G_r(t)\,\mathrm{d}t = 2\pi\,N_{\mathrm{cycles}} \quad (N_{\mathrm{cycles}} \ge 1\text{ / voxel})$
+:::
+
+<div id="grad-spoil-seq-plot" class="lesson-plot" style="height: 470px;"></div>
+
+::: {.slide-note}
+[Wood, Silver & Runge, *MRI* (1987)](https://doi.org/10.1016/0730-725x%2887%2990379-1) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
+:::
+
+::: {.notes}
+Parallel to Slide 9's bSSFP diagram: instead of rewinding every gradient to zero, gradient-spoiled gradient echo rewinds phase encoding $G_y$ (so every TR shares the exact same net gradient moment from one RF center to the next) and adds a constant end-of-TR spoiler gradient while keeping RF phase fixed ($+\alpha$).
+:::
+
+# Spoiler gradients twist phase across a voxel {#spoiler-kspace .lesson-slide}
+
+<div id="spoiler-kspace-plot" class="lesson-plot" style="height: 485px;"></div>
+
+::: {.takeaway style="font-size: 21px;"}
+Shown along $G_z$, but any gradient direction (or combination) works — slice or readout is common in practice.
+:::
+
+::: {.slide-note}
+Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html) · [Wood, Silver & Runge, *MRI* (1987)](https://doi.org/10.1016/0730-725x%2887%2990379-1) · [Leupold, Hennig & Scheffler, *MRM* 60:119–127 (2008)](https://doi.org/10.1002/mrm.21614)
+:::
+
+::: {.notes}
+Scrub across TR 1 through TR 6 (matching Malik's staggered-isochromat visualization). After RF 1 + Spoiler 1, the spins wind through one clean $2\pi$ helix across the voxel so the vector sum cancels—yet each spin retains full transverse magnetization. RF 2 tips that helix into an undulating $M_z(\psi)$ wave, and Spoiler 2 winds the remaining transverse components even tighter, building complex multi-order coherence across repetitions.
+:::
+
+# Gradient spoiling leaves coherent pathways {#grad-spoil-interactive .lesson-slide}
+
+<div id="grad-spoil-plot" class="lesson-plot"></div>
+
+::: {.slide-note}
+[Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · [Wood et al., *MRI* (1987)](https://doi.org/10.1016/0730-725x%2887%2990379-1) · [Leupold, Hennig & Scheffler, *MRM* 60:119–127 (2008)](https://doi.org/10.1002/mrm.21614)
+:::
+
+::: {.notes}
+Start at 0 cycles (no spoiler) and increase to 1, 2, or 4 cycles across the voxel. After the first spoiler (left), the vector fan sums to zero—yet over repeated TRs (center/right), steady-state echo magnitude remains well above the dashed ideal spoiled gradient-echo (Ernst) reference because refocused pathways keep returning to $k = 0$.
+:::
+
+# Gradient spoiling is not equivalent to ideal spoiling {#grad-spoil-anim .lesson-slide}
+
+<div id="grad-anim-plot" class="lesson-plot" style="height: 465px;"></div>
+
+::: {.slide-note}
+Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
+:::
+
+::: {.notes}
+Tie directly back to Slide 6's stimulated echo: even with a full $2\pi$ spoiler every TR, fixed-phase RF pulses continually convert stored $Z_k$ patterns back into refocused echoes. Notice both the initial transient buildup (TR 1–30) and the settled converged window (TR 221–250, chosen from $5\,T_1$ convergence rather than an arbitrary 50 TRs).
+:::
+
+# RF spoiling cycles excitation and receiver phase {#rf-spoil-sequence .lesson-slide}
+
+::: {.lesson-equation}
+$\phi_n = \phi_{n-1} + n\,\Delta\phi \quad \Longrightarrow \quad \phi_n = \tfrac{1}{2}\,\Delta\phi\,n(n+1)$
+:::
+
+<div id="rf-spoil-seq-plot" class="lesson-plot" style="height: 470px;"></div>
+
+::: {.slide-note}
+[Crawley, Wood & Henkelman, *MRM* (1988)](https://doi.org/10.1002/mrm.1910080303) · [Zur, Wood & Neuringer, *MRM* (1991)](https://doi.org/10.1002/mrm.1910210210)
+:::
+
+::: {.notes}
+Highlight two essentials: (1) RF spoiling always works *together* with a constant gradient spoiler, and (2) the receiver phase must track $\phi_n$ (demodulating by $-\phi_n$) so the freshly excited FID stays phase-aligned while older pathways acquire rapidly scrambling quadratic phases.
+:::
+
+# Spins across a slice under RF spoiling {#rf-spoil-slice .lesson-slide}
+
+<div id="rf-spoil-slice-plot" class="lesson-plot"></div>
+
+::: {.slide-note}
+Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html)
+:::
+
+::: {.notes}
+Compare 72 isochromats distributed across a slice under fixed RF phase (left) vs. $117^\circ$ quadratic RF spoiling (right), directly matching Malik's 3D approach-to-equilibrium comparison. Scrub `RF pulse number` from 1 through 100: gradient-spoiled gradient echo collapses onto an ordered, tilted coherent sheet with large transverse signal, whereas RF spoiling scrambles transverse components across the slice until only the small ideal Ernst steady state remains. Toggle `Origin fan` to view the same spins rooted at the origin.
+:::
+
+# The RF phase increment $\Delta\phi$ controls coherence {#zur-rf-spoil .lesson-slide}
+
+<div id="zur-plot" class="lesson-plot" style="height: 495px;"></div>
+
+::: {.takeaway style="font-size: 21px;"}
+**$117^\circ$** (Zur et al. 1991; GE SPGR) minimizes residual coherence across broad $T_1, T_2, \alpha$; **$50^\circ$** is Siemens FLASH’s default.
+:::
+
+::: {.slide-note}
+[Zur, Wood & Neuringer, *MRM* (1991), Figs. 5 & 7](https://doi.org/10.1002/mrm.1910210210) · [Leupold et al., *PLoS One* (2025)](https://pmc.ncbi.nlm.nih.gov/articles/PMC12124847/)
+:::
+
+::: {.notes}
+Step through $\Delta\phi = 0^\circ, 50^\circ, 90^\circ, 117^\circ, 180^\circ$ and toggle $30^\circ$ vs. $90^\circ$ flip angles. Rational fractions of $360^\circ$ ($0^\circ, 90^\circ, 180^\circ$) produce large coherent spikes, whereas $\Delta\phi = 117^\circ$ (Siemens default) and $50^\circ$ sit in quiet valleys near the ideal FLASH prediction. Note: Zur's original figures plotted the absorption component; here we plot $|M_{xy}|$ after receiver demodulation (essentially identical in steady state), and Leupold et al. (2025) showed how diffusion in liquid phantoms shifts optimal increments (e.g., $115.4^\circ$ or $169^\circ$).
+:::
+
+# RF-spoiled vs. gradient-spoiled ensembles {#rf-vs-grad-anim .lesson-slide}
+
+<div id="rf-vs-grad-plot" class="lesson-plot"></div>
+
+::: {.slide-note}
+Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html) · [Zur et al., *MRM* (1991)](https://doi.org/10.1002/mrm.1910210210)
+:::
+
+::: {.notes}
+Play the synchronized comparison: on the left (fixed RF phase), coherent spin-history pathways keep pulling the black net vector well above the dashed Ernst reference; on the right ($\Delta\phi = 117^\circ$), individual spins remain non-zero, yet their vector sum collapses cleanly onto the ideal spoiled gradient-echo curve.
+:::
+
+# Simulating spoiled sequences requires some additional care {#transition-numerics .center .transition-slide}
+
+::: {.notes}
+Callback to Lectures 1 and 2: even when your pulse sequence physics is exact, a discrete Bloch simulation can produce convincing—and completely fake—echoes if your spatial spin grid undersamples the phase pattern.
+:::
+
+# Uniform spin grids create repeated numerical k-spaces {#spatial-aliasing .lesson-slide}
+
+::: {.lesson-equation style="font-size: 23px; margin: 0 0 2px;"}
+$\displaystyle m(x,y)\,{}^2\text{Ш}\!\left(\frac{x}{\Delta x_s},\frac{y}{\Delta y_s}\right) \;\xleftrightarrow{\;\mathcal{F}\;}\; S(k_x,k_y) \ast \Delta x_s\,\Delta y_s\,{}^2\text{Ш}(\Delta x_s\,k_x,\Delta y_s\,k_y)$
+:::
+
+<div id="aliasing-plot" class="lesson-plot" style="height: 465px;"></div>
+
+::: {.slide-note}
+[Stöcker et al., *JEMRIS*, *MRM* (2010)](https://doi.org/10.1002/mrm.22406)
+:::
+
+::: {.notes}
+Here we isolate numerical sampling with a single $90^\circ$ excitation followed by a constant gradient (no RF pathway mixing!). Just as sampling k-space at $\Delta k$ created repeated images spaced by $1/\Delta k$ in Lecture 4, sampling a phantom uniformly at spin spacing $\Delta x_s$ creates **repeated k-space** spaced by $1/\Delta x_s$. Compare $\Delta x_s = 1, 2, 4\text{ mm}$ and $4\text{ mm}$ with Gaussian position jittering.
+:::
+
+# Spurious echoes in gradient-spoiled sequences {#spatial-convergence .lesson-slide}
+
+<div id="spatial-conv-plot" class="lesson-plot" style="height: 505px;"></div>
+
+::: {.slide-note}
+[Stöcker et al., *JEMRIS*, *MRM* 64:186–193 (2010)](https://doi.org/10.1002/mrm.22406)
+:::
+
+::: {.notes}
+KomaUI-style view of a real Bloch-simulated gradient-spoiled brain with a $G_y$ spoiler ($1.25$ cycles / $4\text{ mm}$ voxel = $312.5\text{ m}^{-1}$): left shows the 1-voxel $(x, y)$ spin distribution, middle shows the simulated 2D k-space with the displaced spurious echoes at $k_y = \pm 62.5\text{ m}^{-1}$, and right shows the reconstructed image as we refine $n_y$ spins per voxel or apply JEMRIS Gaussian position jitter around each voxel center.
+:::
+
+# How do numerical spurious echoes look for RF spoiling? {#slice-undersampling .lesson-slide}
+
+<div id="slice-conv-plot" class="lesson-plot" style="height: 505px;"></div>
+
+::: {.slide-note}
+[Zur et al., *MRM* (1991)](https://doi.org/10.1002/mrm.1910210210)
+:::
+
+::: {.notes}
+The exact same KomaUI-style simulation now with $\Delta\phi = 117^\circ$ RF spoiling: notice that $n_y = 4$ (already clean for gradient-spoiled gradient echo on the previous slide) still produces severe phase-encode ghosting here because RF spoiling excites higher-order coherence pathways, requiring much denser spin sampling ($n_y, n_z$) along the spoiler directions.
+:::
+
+# bSSFP vs. gradient-spoiled vs. RF-spoiled gradient echo {#three-way-compare .lesson-slide}
+
+<div id="three-way-plot" class="lesson-plot" style="height: 455px;"></div>
+
+:::: {.three-way-eqs}
+<div>$\displaystyle M_{\mathrm{ss}} = \frac{M_0\sin\alpha}{(T_1/T_2 + 1) - (T_1/T_2 - 1)\cos\alpha}$</div>
+<div>$\displaystyle M_{\mathrm{ss}} = M_0\tan\!\frac{\alpha}{2}\!\left(1 - \frac{1}{\sqrt{1 + \frac{T_2}{T_1}\cot^2\!\frac{\alpha}{2}}}\right)$</div>
+<div>$\displaystyle M_{\mathrm{ss}} = M_0\sin\alpha\,\frac{1 - E_1}{1 - E_1\cos\alpha}\,e^{-\mathrm{TE}/T_2^*}$</div>
+<div class="three-way-pc">
+<div><span class="pro">+</span>High SNR, mixed $T_1/T_2$ contrast</div>
+<div><span class="con">−</span>Off-resonance banding</div>
+</div>
+<div class="three-way-pc">
+<div><span class="pro">+</span>Banding-free, higher SNR than RF-spoiled</div>
+<div><span class="con">−</span>Mixed $T_1/T_2$ contrast, motion-sensitive</div>
+</div>
+<div class="three-way-pc">
+<div><span class="pro">+</span>Pure $T_1$ contrast, robust to $\Delta B_0$</div>
+<div><span class="con">−</span>Lowest signal (SNR)</div>
+</div>
+::::
+
+::: {.slide-note}
+After [Hargreaves, *JMRI* (2012), Figs. 17–18](https://doi.org/10.1002/jmri.23742)
+:::
+
+::: {.notes}
+All three images share the exact same TR (7.5 ms), slice-selective $20^\circ$ RF pulse, anatomy, and realistic $B_0$ field map. All three use overlapping $G_x/G_y/-G_z$ prephasers; bSSFP balances all three axes, while both spoiled sequences rewind $G_y$ and apply a short, high-amplitude $G_z$ spoiler.
+:::
+
+# Steady-state signal vs. flip angle {#steady-state-curves .lesson-slide}
+
+```{julia}
+a_ss = collect(0.5:0.5:90.0)
+TR_ss = 7.5e-3
+function ss_curves(T1, T2)
+    E1 = exp(-TR_ss / T1)
+    E2 = exp(-TR_ss / T2)
+    bssfp = Float64[]
+    grad  = Float64[]
+    rfsp  = Float64[]
+    for deg in a_ss
+        α = deg2rad(deg)
+        # Exact on-resonance bSSFP at TE = TR/2
+        mb = (1 - E1) * sin(α) / (1 - (E1 - E2) * cos(α) - E1 * E2) * sqrt(E2)
+        # Exact Freeman-Hill / FISP gradient-spoiled GRE (at TE ≈ 0)
+        A = 1 - E1 * cos(α) - E2^2 * (E1 - cos(α))
+        B = E2 * (1 - E1) * (1 + cos(α))
+        mg = tan(α / 2) * (1 - (E1 - cos(α)) * (1 - E2^2) / sqrt(max(A^2 - B^2, 1e-18)))
+        # Ideal RF-spoiled GRE (Ernst)
+        mr = sin(α) * (1 - E1) / (1 - E1 * cos(α))
+        push!(bssfp, mb); push!(grad, mg); push!(rfsp, mr)
+    end
+    (; bssfp, grad, rfsp)
+end
+gm_ss  = ss_curves(1.330, 0.110)
+csf_ss = ss_curves(4.000, 1.500)
+pk(y) = (i = argmax(y); (a_ss[i], y[i]))
+pk_gm_b,  pk_gm_g,  pk_gm_r  = pk(gm_ss.bssfp),  pk(gm_ss.grad),  pk(gm_ss.rfsp)
+pk_csf_b, pk_csf_g, pk_csf_r = pk(csf_ss.bssfp), pk(csf_ss.grad), pk(csf_ss.rfsp)
+
+bios_plot([
+    # Panel 1: GM
+    scatter(mode="lines", x=a_ss, y=gm_ss.bssfp, name="bSSFP", line=attr(color=L7_COLORS[1], width=3), xaxis="x", yaxis="y"),
+    scatter(mode="lines", x=a_ss, y=gm_ss.grad, name="Gradient-spoiled gradient echo", line=attr(color=L7_COLORS[2], width=3), xaxis="x", yaxis="y"),
+    scatter(mode="lines", x=a_ss, y=gm_ss.rfsp, name="RF-spoiled gradient echo", line=attr(color=L7_COLORS[3], width=3), xaxis="x", yaxis="y"),
+    scatter(mode="markers", x=[pk_gm_b[1], pk_gm_g[1], pk_gm_r[1]], y=[pk_gm_b[2], pk_gm_g[2], pk_gm_r[2]],
+        marker=attr(color=[L7_COLORS[1], L7_COLORS[2], L7_COLORS[3]], size=11, line=attr(color="#fff", width=1.5)),
+        showlegend=false, xaxis="x", yaxis="y"),
+    # Panel 2: CSF
+    scatter(mode="lines", x=a_ss, y=csf_ss.bssfp, name="bSSFP", line=attr(color=L7_COLORS[1], width=3), showlegend=false, xaxis="x2", yaxis="y2"),
+    scatter(mode="lines", x=a_ss, y=csf_ss.grad, name="Gradient-spoiled gradient echo", line=attr(color=L7_COLORS[2], width=3), showlegend=false, xaxis="x2", yaxis="y2"),
+    scatter(mode="lines", x=a_ss, y=csf_ss.rfsp, name="RF-spoiled gradient echo", line=attr(color=L7_COLORS[3], width=3), showlegend=false, xaxis="x2", yaxis="y2"),
+    scatter(mode="markers", x=[pk_csf_b[1], pk_csf_g[1], pk_csf_r[1]], y=[pk_csf_b[2], pk_csf_g[2], pk_csf_r[2]],
+        marker=attr(color=[L7_COLORS[1], L7_COLORS[2], L7_COLORS[3]], size=11, line=attr(color="#fff", width=1.5)),
+        showlegend=false, xaxis="x2", yaxis="y2"),
+]; height=470, margin=attr(l=74, r=24, t=72, b=62),
+    legend=attr(orientation="h", x=0.5, xanchor="center", y=1.18, font=attr(size=17)),
+    xaxis=bios_axis(domain=[0.0, 0.45], anchor="y", range=[0, 90], dtick=15, title=attr(text="Flip angle α (°)", standoff=8)),
+    yaxis=bios_axis(domain=[0.0, 0.94], anchor="x", range=[0, 0.18], title=attr(text="|M<sub>xy</sub>|", standoff=8)),
+    xaxis2=bios_axis(domain=[0.55, 1.0], anchor="y2", range=[0, 90], dtick=15, title=attr(text="Flip angle α (°)", standoff=8)),
+    yaxis2=bios_axis(domain=[0.0, 0.94], anchor="x2", range=[0, 0.36], title=attr(text="|M<sub>xy</sub>|", standoff=8)),
+    annotations=[
+        attr(xref="x domain", yref="paper", x=0.5, y=0.98, yanchor="bottom", xanchor="center", showarrow=false,
+             text="<b>Gray matter</b> (T₁ = 1330 ms, T₂ = 110 ms)", font=attr(size=17)),
+        attr(xref="x2 domain", yref="paper", x=0.5, y=0.98, yanchor="bottom", xanchor="center", showarrow=false,
+             text="<b>CSF</b> (T₁ = 4000 ms, T₂ = 1500 ms)", font=attr(size=17)),
+        attr(xref="x", yref="y", x=pk_gm_b[1], y=pk_gm_b[2], text="$(Int(round(pk_gm_b[1])))°", showarrow=true, arrowhead=0, ay=-22, font=attr(size=15, color=L7_COLORS[1])),
+        attr(xref="x", yref="y", x=pk_gm_g[1], y=pk_gm_g[2], text="$(Int(round(pk_gm_g[1])))°", showarrow=true, arrowhead=0, ax=24, ay=-22, font=attr(size=15, color=L7_COLORS[2])),
+        attr(xref="x", yref="y", x=pk_gm_r[1], y=pk_gm_r[2], text="$(Int(round(pk_gm_r[1])))°", showarrow=true, arrowhead=0, ax=36, ay=-26, font=attr(size=15, color=L7_COLORS[3])),
+        attr(xref="x2", yref="y2", x=pk_csf_b[1], y=pk_csf_b[2], text="$(Int(round(pk_csf_b[1])))°", showarrow=true, arrowhead=0, ay=-22, font=attr(size=15, color=L7_COLORS[1])),
+        attr(xref="x2", yref="y2", x=pk_csf_g[1], y=pk_csf_g[2], text="$(Int(round(pk_csf_g[1])))°", showarrow=true, arrowhead=0, ax=22, ay=-22, font=attr(size=15, color=L7_COLORS[2])),
+        attr(xref="x2", yref="y2", x=pk_csf_r[1], y=pk_csf_r[2], text="$(round(pk_csf_r[1]; digits=1))°", showarrow=true, arrowhead=0, ax=42, ay=-24, font=attr(size=15, color=L7_COLORS[3])),
+    ])
+```
+
+::: {.slide-note}
+[Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · [Ernst & Anderson, *Rev. Sci. Instrum.* (1966)](https://doi.org/10.1063/1.1719961)
+:::
+
+::: {.notes}
+Compare optimal flip angles across all three steady-state regimes at TR = 7.5 ms: RF-spoiled gradient echo peaks at the low Ernst angle $\alpha_E = \arccos(e^{-\mathrm{TR}/T_1})$, gradient-spoiled gradient echo peaks higher because refocused $T_2$ pathways sustain transverse signal, and on-resonance bSSFP peaks highest at $\alpha_{\mathrm{opt}} = \arccos\!\left(\frac{T_1/T_2 - 1}{T_1/T_2 + 1}\right)$—especially for CSF where $T_2/T_1$ is large.
+:::
+
+# Rapid gradient-echo names depend on who you ask {#vendor-names .lesson-slide}
+
+| Strategy | Siemens | GE | Philips |
+| :--- | :---: | :---: | :---: |
+| **bSSFP** | **TrueFISP** | **FIESTA** | **bFFE** |
+| **Gradient-spoiled gradient echo** | **FISP** | **GRASS** | **FFE** |
+| **RF-spoiled gradient echo** | **FLASH** ($50^\circ$) | **SPGR** ($117^\circ$) | **T1-FFE** |
+
+::: {.slide-note}
+[Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · Bernstein, King & Zhou, *Handbook of MRI Pulse Sequences* (2004)
+:::
+
+::: {.notes}
+Vendor acronyms vary widely for the exact same three coherence-management strategies covered today. Note that Siemens historically used FISP for gradient-spoiled gradient echo and TrueFISP for balanced SSFP, and uses $\Delta\phi = 50^\circ$ by default in FLASH vs. GE SPGR's $117^\circ$.
+:::
+
+# Laboratory 7: Simulate spoiling and banding {#lab7}
+
+::: {.columns .lab-columns}
+::: {.column width="38%"}
+- **Simulate bSSFP banding:** compare on-resonance vs. realistic $B_0$ off-resonance brain images against $\pm 1/(2\,\mathrm{TR})$.
+- **Build gradient spoiling:** design an $8\pi$ readout spoiler, verify $\mathbf{M}_0(\mathrm{TR})$ across two TRs, and remove spurious echoes by refining $n_x$.
+- **Add RF spoiling:** combine $8\pi$ ($x$) + $4\pi$ ($z$) spoiling with $\Delta\phi = 117^\circ$ and subdivide spins along both $x$ and $z$.
+- **Compare all three:** contrast signal level, tissue contrast ($T_1$ vs. $T_2$), and off-resonance sensitivity across the converged reconstructions.
+:::
+::: {.column width="62%"}
+```{=html}
+<iframe class="activity-frame" data-external="1" data-src="../../lab/7/activity7.html" title="Activity 7: Simulate spoiling and banding"></iframe>
+```
+:::
+:::
+
+# Questions? {#questions .center}
+
+![](figures/questions-droplet.png){fig-alt="Blue water-drop character with spiral eyes." height=180}
+
+```{julia}
+embed_json("lecture7-data", lecture7_data)
+```
+
+```{=html}
+<script>
+BIOS214.onReady(Plotly => {
+  const D = JSON.parse(document.getElementById('lecture7-data').textContent);
+  const {C, config, axis, baseLayout, slider, arrowMesh, onSlide} = BIOS214;
+  const colors = ['#2a7fb8', '#e9782d', '#238b59', '#9b58cf', '#db4654'];
+  const rainbow3d = ['#6e40aa', '#714bce', '#4775de', '#278bc3', '#1aa59c', '#3dbb65', '#8cbd36', '#c8ac24', '#e9782d', '#d94451'];
+  const spinColors = ['#2166ac', '#3b88c3', '#67a9cf', '#9ccae1', '#868e96', '#f4a582', '#e07b54', '#cc4c39', '#a50f15'];
+  const line = (x, y, name, color, extra = {}) => ({x, y, name, type: 'scatter', mode: 'lines', line: {color, width: 3}, ...extra});
+  const grayImg = (z, extra = {}) => ({z, type: 'heatmap', colorscale: [[0, 'black'], [1, 'white']], zmin: 0, zmax: 255, showscale: false, hoverinfo: 'skip', ...extra});
+
+  const circleAng = Array.from({length: 91}, (_, i) => 2 * Math.PI * i / 90);
+  const unitX = circleAng.map(Math.cos), unitY = circleAng.map(Math.sin);
+  const arrow2d = (mx, my, headLen = 0.06, headAngle = 0.44) => {
+    const r = Math.hypot(mx, my);
+    if (r < 1e-4) return {x: [0, 0], y: [0, 0]};
+    const len = Math.min(headLen, 0.35 * r), ang = Math.atan2(my, mx);
+    return {
+      x: [0, mx, null, mx - len * Math.cos(ang - headAngle), mx, mx - len * Math.cos(ang + headAngle)],
+      y: [0, my, null, my - len * Math.sin(ang - headAngle), my, my - len * Math.sin(ang + headAngle)]
+    };
+  };
+  const fanColor = (j, n) => spinColors[Math.min(spinColors.length - 1, Math.floor(j * spinColors.length / n))];
+  const fanTraces = (vecs, net, xa, ya, amp = 0.50) => {
+    const trs = [
+      {x: unitX.map(v => amp * v), y: unitY.map(v => amp * v), xaxis: xa, yaxis: ya, mode: 'lines',
+       line: {color: '#cfd6dc', width: 1.4, dash: 'dot'}, hoverinfo: 'skip', showlegend: false}
+    ];
+    for (let j = 0; j < vecs.length; j++) {
+      const a = arrow2d(vecs[j][0], vecs[j][1], 0.055, 0.44);
+      trs.push({x: a.x, y: a.y, xaxis: xa, yaxis: ya, mode: 'lines',
+        line: {color: fanColor(j, vecs.length), width: 2.5}, hoverinfo: 'skip', showlegend: false});
+    }
+    const na = arrow2d(net[0], net[1], 0.08, 0.45);
+    trs.push({x: na.x, y: na.y, xaxis: xa, yaxis: ya, mode: 'lines',
+      line: {color: '#111', width: 4.2}, hoverinfo: 'skip', showlegend: false});
+    return trs;
+  };
+  const axes3d = (scene = 'scene', lenXY = 1.1, lenZ = 1.1) => [
+    {type: 'scatter3d', mode: 'lines', x: [0, lenXY, null, 0, 0, null, 0, 0], y: [0, 0, null, 0, lenXY, null, 0, 0],
+      z: [0, 0, null, 0, 0, null, 0, lenZ], line: {color: C.gray, width: 3}, scene, showlegend: false, hoverinfo: 'skip'},
+    {type: 'scatter3d', mode: 'text', x: [lenXY * 1.12, 0], y: [0, lenXY * 1.12], z: [0, 0], text: ['x′', 'y′'],
+      textfont: {size: 20, color: C.gray}, scene, showlegend: false, hoverinfo: 'skip'}
+  ];
+  const scene3dBox = (domain, zoom = 1.15, zRange = [-0.08, 1.18], camId = 'view', xyLim = 1.28) => {
+    const xy = [-xyLim, xyLim];
+    const spans = [xy[1] - xy[0], xy[1] - xy[0], zRange[1] - zRange[0]];
+    const sc = 2.3 * zoom / Math.max(...spans);
+    return {
+      domain,
+      xaxis: {visible: false, range: xy}, yaxis: {visible: false, range: xy}, zaxis: {visible: false, range: zRange},
+      aspectmode: 'manual', aspectratio: {x: spans[0] * sc, y: spans[1] * sc, z: spans[2] * sc},
+      camera: {eye: {x: 1.6, y: 1.6, z: 0.9}, projection: {type: 'orthographic'}},
+      annotations: [{x: 0, y: 0, z: zRange[1] * 0.92, text: 'z', showarrow: false, xshift: -18, font: {size: 20, color: C.gray}}],
+      bgcolor: 'rgba(0,0,0,0)', uirevision: camId
+    };
+  };
+  const vec3d = (v, col, name = '', r = 0.012, hr = 0.035, hl = 0.09) =>
+    arrowMesh([[0, 0, 0]], [v], col, {name, radius: r, headRadius: hr, headLength: hl, sides: 8, caps: false});
+
+  // ---- Slide 4: KomaUI-style 3-column unspoiled GRE across TR (Sequence | 2D k-space | Brain image) ----
+  onSlide('tr-history', () => {
+    const el = document.getElementById('tr-history-plot');
+    const data = D.tr_history;
+    let idx = 0; // start at long TR = 500 ms (clean) -> drag down to 10 ms (artifacts!)
+    const draw = () => {
+      const c = data.cases[idx];
+      const seqTrs = data.seq_traces.map(tr => ({
+        x: tr.x, y: tr.y, name: tr.name, type: 'scatter', mode: 'lines',
+        line: {color: tr.color, width: 2.3}, xaxis: 'x', yaxis: 'y'
+      }));
+      return Plotly.react(el, [
+        ...seqTrs,
+        grayImg(c.kimg, {xaxis: 'x2', yaxis: 'y2'}),
+        grayImg(c.img, {xaxis: 'x3', yaxis: 'y3'})
+      ], baseLayout({
+        margin: {l: 62, r: 16, t: 54, b: 118},
+        legend: {orientation: 'h', x: 0.19, xanchor: 'center', y: 1.15, font: {size: 14}},
+        xaxis: {...axis, domain: [0.0, 0.36], anchor: 'y', range: [0, data.seq_dur_ms + 0.35], title: {text: 'Time (ms)', standoff: 8}},
+        yaxis: {...axis, domain: [0.08, 0.88], anchor: 'x', title: {text: 'RF / G (mT/m)', standoff: 8}},
+        xaxis2: {domain: [0.40, 0.68], anchor: 'y2', visible: false, constrain: 'domain'},
+        yaxis2: {domain: [0.04, 0.90], anchor: 'x2', visible: false, scaleanchor: 'x2', scaleratio: 1, constrain: 'domain'},
+        xaxis3: {domain: [0.71, 1.0], anchor: 'y3', visible: false, constrain: 'domain'},
+        yaxis3: {domain: [0.04, 0.90], anchor: 'x3', visible: false, scaleanchor: 'x3', scaleratio: 1, constrain: 'domain'},
+        annotations: [
+          {xref: 'x2 domain', yref: 'paper', x: 0.5, y: 0.95, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: '<b>2D k-space</b>', font: {size: 17, color: C.ink}},
+          {xref: 'x3 domain', yref: 'paper', x: 0.5, y: 0.95, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: `<b>TR = ${c.tr_ms} ms</b> · T<sub>acq</sub> = ${c.t_acq_s.toFixed(2)} s`, font: {size: 17, color: C.ink}}
+        ],
+        sliders: [slider(data.trs_ms.map((v, i) => ({label: String(v), method: 'skip', args: [i]})), 'TR: ', ' ms', idx, {x: 0.15, len: 0.70, y: -0.22})]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { idx = e.step.args[0]; draw(); });
+  });
+
+  // ---- Slide 5: Full-width 3-pulse sequence + RAD 229-style EPG diagram + Bloch signal ----
+  onSlide('stimulated-echo', () => {
+    const el = document.getElementById('ste-plot');
+    const p = D.ste.presets[0];
+    const tmax = p.tmax_ms;
+    const shapes = [
+      ...p.rf_ms.map(t => ({type: 'line', xref: 'x', yref: 'y domain', x0: t, x1: t, y0: 0, y1: 1, line: {color: '#adb5bd', width: 1.4, dash: 'dot'}})),
+      ...p.rf_ms.map(t => ({type: 'line', xref: 'x2', yref: 'y2 domain', x0: t, x1: t, y0: 0, y1: 1, line: {color: '#adb5bd', width: 1.4, dash: 'dot'}})),
+      ...p.rf_ms.map(t => ({type: 'line', xref: 'x3', yref: 'y3 domain', x0: t, x1: t, y0: 0, y1: 1, line: {color: '#adb5bd', width: 1.4, dash: 'dot'}})),
+      // Shaded G_z 4π spoiler window in EPG panel (shifts transverse F_k off k_z=0, leaves longitudinal Z_1 untouched)
+      {type: 'rect', xref: 'x2', yref: 'y2 domain', x0: 9.2, x1: 10.1, y0: 0, y1: 1, fillcolor: 'rgba(0,204,150,0.13)', line: {width: 0}},
+      // EPG echo axis (k_x = 0)
+      {type: 'line', xref: 'x2', yref: 'y2', x0: -0.8, x1: tmax + 0.3, y0: 0, y1: 0, line: {color: '#adb5bd', width: 1.4, dash: 'dash'}},
+      // RAD 229-style vertical RF conjugation transitions (+1 -> -1 at RF2 and RF3)
+      {type: 'line', xref: 'x2', yref: 'y2', x0: 6.1, x1: 6.1, y0: -1, y1: 1, line: {color: colors[1], width: 2.0, dash: 'dot'}},
+      {type: 'line', xref: 'x2', yref: 'y2', x0: 12.1, x1: 12.1, y0: -1, y1: 1, line: {color: colors[4], width: 2.0, dash: 'dot'}}
+    ];
+    Plotly.react(el, [
+      // Panel 1: RF / G pulse sequence
+      line(p.b1_x, p.b1_y, 'B₁', '#AB63FA', {xaxis: 'x', yaxis: 'y', line: {color: '#AB63FA', width: 2.6}}),
+      line(p.gx_x, p.gx_y, 'G<sub>x</sub>', '#636EFA', {xaxis: 'x', yaxis: 'y', line: {color: '#636EFA', width: 2.3}}),
+      line(p.gz_x, p.gz_y, 'G<sub>z</sub>', '#00CC96', {xaxis: 'x', yaxis: 'y', line: {color: '#00CC96', width: 2.3}}),
+      // Panel 2: Full-width RAD 229-style EPG tree (F_+ dephasing, FID, SE, stored Z_1, STE)
+      {x: [6.1, 6.8, 7.7, 8.05, 8.95, 9.2], y: [1, 1, 2, 2, 3, 3], mode: 'lines', name: 'Dephased F<sub>+</sub>', line: {color: '#9aa5b1', width: 2.2}, xaxis: 'x2', yaxis: 'y2', hoverinfo: 'skip'},
+      {x: [12.1, 12.8, 13.7, 14.05, 14.95, tmax], y: [1, 1, 2, 2, 3, 3], mode: 'lines', line: {color: '#9aa5b1', width: 2.2}, xaxis: 'x2', yaxis: 'y2', showlegend: false, hoverinfo: 'skip'},
+      // Initial FID branch: F_0 -> F_+1
+      {x: [0.1, 0.8, 1.7, 6.1], y: [0, 0, 1, 1], mode: 'lines', line: {color: colors[0], width: 3.0}, xaxis: 'x2', yaxis: 'y2', showlegend: false, hoverinfo: 'skip'},
+      // Spin Echo branch from RF2: F_-1 -> F_0 (SE) -> F_+1 (shifted off k_z=0 by G_z 4π)
+      {x: [6.1, 6.8, 7.7, 8.05, 8.95, 9.2], y: [-1, -1, 0, 0, 1, 1], mode: 'lines', name: 'SE pathway (F<sub>−</sub>)', line: {color: colors[1], width: 3.0}, xaxis: 'x2', yaxis: 'y2', hoverinfo: 'skip'},
+      // Stored longitudinal state Z_1 (dashed horizontal line — untouched by G_x or G_z)
+      {x: [6.1, 12.1], y: [1, 1], mode: 'lines', name: 'Z₁ (stored M<sub>z</sub>)', line: {color: colors[2], width: 3.4, dash: 'dash'}, xaxis: 'x2', yaxis: 'y2', hoverinfo: 'skip'},
+      // Stimulated Echo branch from RF3: Z_1 -> F_-1 -> F_0 (STE) -> F_+1
+      {x: [12.1, 12.8, 13.7, 14.05, 14.95, tmax], y: [-1, -1, 0, 0, 1, 1], mode: 'lines', name: 'STE pathway (via Z₁)', line: {color: colors[4], width: 3.0}, xaxis: 'x2', yaxis: 'y2', hoverinfo: 'skip'},
+      // RF split nodes (+1 and -1 at RF2 and RF3)
+      {x: [6.1, 6.1, 12.1, 12.1], y: [1, -1, 1, -1], mode: 'markers', marker: {color: C.ink, size: 7}, xaxis: 'x2', yaxis: 'y2', showlegend: false, hoverinfo: 'skip'},
+      // Echo circles on k_x = 0 (FID, SE, STE)
+      {x: [0.45, 7.88, 13.88], y: [0, 0, 0], mode: 'markers', marker: {color: [colors[0], colors[1], colors[4]], size: 10, line: {color: '#ffffff', width: 1.5}}, xaxis: 'x2', yaxis: 'y2', showlegend: false, hoverinfo: 'skip'},
+      // Panel 3: Bloch simulated |M_xy|
+      line(p.sig_t, p.sig_xy, '|M<sub>xy</sub>|', colors[0], {xaxis: 'x3', yaxis: 'y3', line: {color: colors[0], width: 3.0}})
+    ], baseLayout({
+      margin: {l: 80, r: 28, t: 54, b: 56},
+      legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.15, font: {size: 14.5}},
+      xaxis: {...axis, domain: [0, 1], anchor: 'y', range: [-0.8, tmax + 0.3], showticklabels: false},
+      yaxis: {...axis, domain: [0.73, 0.99], anchor: 'x', range: [-2, 33], tickvals: [0, 15, 30], title: {text: 'RF / G', font: {size: 17}, standoff: 8}},
+      xaxis2: {...axis, domain: [0, 1], anchor: 'y2', range: [-0.8, tmax + 0.3], showticklabels: false},
+      yaxis2: {...axis, domain: [0.31, 0.67], anchor: 'x2', range: [-1.45, 3.55], tickvals: [-1, 0, 1, 2, 3], ticktext: ['−1', '0', '+1', '+2', '+3'], title: {text: 'EPG k<sub>x</sub>', font: {size: 17}, standoff: 8}},
+      xaxis3: {...axis, domain: [0, 1], anchor: 'y3', range: [-0.8, tmax + 0.3], title: {text: 'Time (ms)', font: {size: 18}, standoff: 8}},
+      yaxis3: {...axis, domain: [0.0, 0.25], anchor: 'x3', range: [-0.05, 1.12], tickvals: [0, 0.5, 1], title: {text: '|M<sub>xy</sub>|', font: {size: 17}, standoff: 8}},
+      shapes,
+      annotations: [
+        ...p.rf_ms.map((t, k) => ({xref: 'x', yref: 'y domain', x: t, y: 1.06, yanchor: 'bottom', text: `RF${k+1} (90°)`, showarrow: false, font: {size: 14.5, color: C.ink}})),
+        {xref: 'x', yref: 'y domain', x: (p.rf_ms[0] + p.rf_ms[1]) / 2, y: 0.90, text: 'TR', showarrow: false, font: {size: 14, color: C.gray}},
+        {xref: 'x', yref: 'y domain', x: (p.rf_ms[1] + p.rf_ms[2]) / 2, y: 0.90, text: 'TR', showarrow: false, font: {size: 14, color: C.gray}},
+        {xref: 'x', yref: 'y', x: 1.25, y: 8.2, yanchor: 'bottom', text: '2π', showarrow: false, font: {size: 12.5, color: '#636EFA'}},
+        {xref: 'x', yref: 'y', x: 7.25, y: 8.2, yanchor: 'bottom', text: '2π', showarrow: false, font: {size: 12.5, color: '#636EFA'}},
+        {xref: 'x', yref: 'y', x: 8.50, y: 8.2, yanchor: 'bottom', text: '2π', showarrow: false, font: {size: 12.5, color: '#636EFA'}},
+        {xref: 'x', yref: 'y', x: 9.65, y: 14.8, yanchor: 'bottom', text: '4π', showarrow: false, font: {size: 12.5, color: '#008f68'}},
+        {xref: 'x', yref: 'y', x: 13.25, y: 8.2, yanchor: 'bottom', text: '2π', showarrow: false, font: {size: 12.5, color: '#636EFA'}},
+        {xref: 'x', yref: 'y', x: 14.50, y: 8.2, yanchor: 'bottom', text: '2π', showarrow: false, font: {size: 12.5, color: '#636EFA'}},
+        // EPG pathway annotations (zero collision with Z_1!)
+        {xref: 'x2', yref: 'y2', x: 3.9, y: 1.22, yanchor: 'bottom', text: 'F<sub>+1</sub>', showarrow: false, font: {size: 14, color: colors[0]}},
+        {xref: 'x2', yref: 'y2', x: 11.1, y: 1.25, yanchor: 'bottom', text: '<b>Z₁</b> (M<sub>z</sub>, T₁)', showarrow: false, font: {size: 14, color: colors[2]}},
+        {xref: 'x2', yref: 'y2', x: 10.65, y: 2.85, yanchor: 'middle', text: 'G<sub>z</sub> shifts F<sub>k</sub> off k<sub>z</sub>=0<br>(Z₁ unaffected)', showarrow: false, align: 'left', font: {size: 12, color: '#008f68'}},
+        {xref: 'x2', yref: 'y2', x: 7.95, y: -0.58, xanchor: 'left', yanchor: 'top', text: '<b>SE</b> (transverse, T₂)', showarrow: false, font: {size: 13.5, color: colors[1]}},
+        {xref: 'x2', yref: 'y2', x: 13.95, y: -0.58, xanchor: 'left', yanchor: 'top', text: '<b>STE</b> (recalled from Z₁)', showarrow: false, font: {size: 13.5, color: colors[4]}},
+        // Signal annotations
+        {xref: 'x3', yref: 'y3', x: 0.65, y: 0.94, yanchor: 'top', text: '<b>FID</b>', showarrow: false, font: {size: 13.5, color: C.ink}},
+        {xref: 'x3', yref: 'y3', x: 7.88, y: 0.54, yanchor: 'bottom', text: '<b>SE</b>', showarrow: false, font: {size: 14, color: colors[1]}},
+        {xref: 'x3', yref: 'y3', x: 13.88, y: 0.54, yanchor: 'bottom', text: '<b>STE</b>', showarrow: false, font: {size: 14.5, color: colors[4]}}
+      ]
+    }), config);
+  });
+
+  // ---- Slide 10: bSSFP off-resonance closed 3D steady-state orbit + frequency profile ----
+  onSlide('bssfp-offres', () => {
+    const el = document.getElementById('bssfp-offres-plot');
+    const B = D.bssfp_off;
+    let oIdx = B.orbits.findIndex(o => o.df === 40); // start off-resonance (40 Hz) so full closed 3D square/bow-tie orbit is immediately clear!
+    if (oIdx < 0) oIdx = B.orbits.findIndex(o => o.df === 0);
+    let tIdx = B.orbits[oIdx].te_idx;
+    const draw = () => {
+      const orb = B.orbits[oIdx];
+      const ox = orb.pts.map(p => p[0]), oy = orb.pts.map(p => p[1]), oz = orb.pts.map(p => p[2]);
+      const pCur = orb.pts[Math.min(tIdx, orb.pts.length - 1)];
+      const pTe1 = orb.pts[orb.te_idx], pTe2 = orb.pts[orb.te2_idx];
+      const dfIdx = B.df_prof.reduce((best, v, i) => Math.abs(v - orb.df) < Math.abs(B.df_prof[best] - orb.df) ? i : best, 0);
+      return Plotly.react(el, [
+        ...axes3d('scene', 0.20, 0.49),
+        {type: 'scatter3d', mode: 'lines', x: ox, y: oy, z: oz, line: {color: colors[0], width: 5}, opacity: 0.85, scene: 'scene', showlegend: false, hoverinfo: 'skip'},
+        {type: 'scatter3d', mode: 'markers+text', x: [pTe1[0], pTe2[0]], y: [pTe1[1], pTe2[1]], z: [pTe1[2], pTe2[2]],
+         text: ['TE', 'TE'], textposition: 'top center', textfont: {size: 13, color: colors[4]},
+         marker: {color: colors[4], size: 7, symbol: 'diamond'}, scene: 'scene', showlegend: false, hovertemplate: 'Readout at TE = TR/2<extra></extra>'},
+        {...vec3d(pCur, C.ink, '', 0.008, 0.022, 0.048), scene: 'scene', showlegend: false},
+        line(B.df_prof, B.mag_prof, '|M<sub>xy</sub>(TE)|', colors[0], {xaxis: 'x', yaxis: 'y', showlegend: false}),
+        {x: [orb.df], y: [B.mag_prof[dfIdx]], mode: 'markers', marker: {color: colors[4], size: 13}, xaxis: 'x', yaxis: 'y', showlegend: false},
+        line(B.df_prof, B.ph_prof, '∠M<sub>xy</sub>(TE)', colors[1], {xaxis: 'x2', yaxis: 'y2', showlegend: false}),
+        {x: [orb.df], y: [B.ph_prof[dfIdx]], mode: 'markers', marker: {color: colors[4], size: 13}, xaxis: 'x2', yaxis: 'y2', showlegend: false}
+      ], baseLayout({
+        margin: {l: 8, r: 24, t: 32, b: 96},
+        scene: {
+          ...scene3dBox({x: [0.0, 0.50], y: [-0.06, 0.98]}, 1.02, [-0.10, 0.56], 'bssfp-cam-v7', 0.26),
+          annotations: [{x: 0, y: 0, z: 0.50, text: 'z', showarrow: false, xshift: -16, font: {size: 19, color: C.gray}}]
+        },
+        xaxis: {...axis, domain: [0.56, 1.0], anchor: 'y', range: [-200, 200], showticklabels: false},
+        yaxis: {...axis, domain: [0.54, 0.98], anchor: 'x', range: [0, 0.20], title: {text: '|M<sub>xy</sub>(TE)|', standoff: 8}},
+        xaxis2: {...axis, domain: [0.56, 1.0], anchor: 'y2', range: [-200, 200], title: {text: 'Off-resonance Δf (Hz)', standoff: 8}},
+        yaxis2: {...axis, domain: [0.02, 0.46], anchor: 'x2', range: [-195, 195], dtick: 90, title: {text: 'Phase (°)', standoff: 8}},
+        shapes: [
+          {type: 'line', xref: 'x', yref: 'y domain', x0: orb.df, x1: orb.df, y0: 0, y1: 1, line: {color: colors[4], width: 1.8, dash: 'dot'}},
+          {type: 'line', xref: 'x2', yref: 'y2 domain', x0: orb.df, x1: orb.df, y0: 0, y1: 1, line: {color: colors[4], width: 1.8, dash: 'dot'}}
+        ],
+        annotations: [
+          {xref: 'paper', yref: 'paper', x: 0.24, y: 1.06, xanchor: 'center', showarrow: false, font: {size: 17, color: C.ink},
+           text: `<b>Δf = ${orb.df} Hz</b> (θ = ${orb.theta_deg}°/TR)`}
+        ],
+        sliders: [
+          slider(B.t_orb_ms.map((t, i) => ({label: t.toFixed(1), method: 'skip', args: ['t', i]})), 'Time: ', ' ms', tIdx, {x: 0.04, len: 0.44, y: -0.15}),
+          slider(B.orbits.map((o, i) => ({label: `${o.df}`, method: 'skip', args: ['df', i]})), 'Off-resonance Δf: ', ' Hz', oIdx, {x: 0.54, len: 0.42, y: -0.15})
+        ]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => {
+      if (e.step.args[0] === 'df') oIdx = e.step.args[1]; else tIdx = e.step.args[1];
+      draw();
+    });
+  });
+
+  // ---- Slide 11: bSSFP banding (realistic L5 B0 map, 0.2 max |Mxy|, centered TR slider, buttons below) ----
+  onSlide('bssfp-banding', () => {
+    const el = document.getElementById('bssfp-banding-plot');
+    const B = D.banding;
+    let trIdx = 3, mode = '180';
+    const draw = () => {
+      const c = B.cases[trIdx];
+      const img = mode === '180' ? c.img_180 : (mode === '0' ? c.img_0 : c.img_rms);
+      const tacq = mode === 'rms' ? `${c.tacq_2x.toFixed(2)} s (2×)` : `${c.tacq_1x.toFixed(2)} s (1×)`;
+      const bandSpacing = (1000 / c.tr_ms).toFixed(0);
+      return Plotly.react(el, [
+        {z: B.b0_grid, x: B.b0_x, y: B.b0_y, type: 'heatmap', colorscale: 'RdBu', zmin: -170, zmax: 170,
+         colorbar: {x: 0.19, len: 0.50, thickness: 10, title: {text: 'Hz', side: 'top', font: {size: 14}}, tickfont: {size: 12}},
+         xaxis: 'x', yaxis: 'y', hovertemplate: '%{z:.0f} Hz<extra>Δf</extra>'},
+        line(B.df_curve, c.c180, 'Δφ = 180°', colors[0], {xaxis: 'x2', yaxis: 'y2', line: {color: colors[0], width: mode === '180' ? 3.2 : 1.8}, opacity: mode === '180' ? 1 : 0.28}),
+        line(B.df_curve, c.c0, 'Δφ = 0°', colors[1], {xaxis: 'x2', yaxis: 'y2', line: {color: colors[1], width: mode === '0' ? 3.2 : 1.8}, opacity: mode === '0' ? 1 : 0.28}),
+        line(B.df_curve, c.crms, 'Combined (RMS)', colors[2], {xaxis: 'x2', yaxis: 'y2', line: {color: colors[2], width: mode === 'rms' ? 3.8 : 1.8}, opacity: mode === 'rms' ? 1 : 0.28}),
+        grayImg(img, {xaxis: 'x3', yaxis: 'y3'})
+      ], baseLayout({
+        margin: {l: 16, r: 16, t: 48, b: 142},
+        legend: {orientation: 'h', x: 0.48, xanchor: 'center', y: 1.21, font: {size: 15}},
+        xaxis: {domain: [0.0, 0.175], anchor: 'y', visible: false, constrain: 'domain'},
+        yaxis: {domain: [0.04, 0.80], anchor: 'x', visible: false, scaleanchor: 'x', scaleratio: 1, constrain: 'domain'},
+        xaxis2: {...axis, domain: [0.33, 0.64], anchor: 'y2', range: [-180, 180], title: {text: 'Off-resonance Δf (Hz)', standoff: 6}},
+        yaxis2: {...axis, domain: [0.04, 0.90], anchor: 'x2', range: [0, 0.20], title: {text: '|M<sub>xy</sub>|', standoff: 6}},
+        xaxis3: {domain: [0.69, 1.0], anchor: 'y3', visible: false, constrain: 'domain'},
+        yaxis3: {domain: [0.02, 0.88], anchor: 'x3', visible: false, scaleanchor: 'x3', scaleratio: 1, constrain: 'domain'},
+        annotations: [
+          {xref: 'x domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: 'B₀ map', font: {size: 16, color: C.ink}},
+          {xref: 'x2 domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: `1/TR = ${bandSpacing} Hz`, font: {size: 16, color: C.ink}},
+          {xref: 'x3 domain', yref: 'paper', x: 0.5, y: 0.94, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: `<b>T<sub>acq</sub> = ${tacq}</b>`, font: {size: 17, color: C.ink}}
+        ],
+        sliders: [slider(B.cases.map((x, i) => ({label: `${x.tr_ms}`, method: 'skip', args: [i]})), 'TR: ', ' ms', trIdx, {x: 0.15, len: 0.70, y: -0.20, pad: {t: 4}})],
+        updatemenus: [{type: 'buttons', direction: 'right', x: 0.50, xanchor: 'center', y: -0.45, yanchor: 'top',
+          active: mode === '180' ? 0 : (mode === '0' ? 1 : 2),
+          font: {size: 15, color: C.ink}, bordercolor: C.blue,
+          buttons: [
+            {label: 'Δφ = 180°', method: 'skip', args: ['180']},
+            {label: 'Δφ = 0°', method: 'skip', args: ['0']},
+            {label: 'Combined (2× T<sub>acq</sub>)', method: 'skip', args: ['rms']}
+          ]}]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { trIdx = e.step.args[0]; draw(); });
+    el.on('plotly_buttonclicked', e => { mode = e.button.args[0]; draw(); });
+  });
+
+  // Helper for Malik-style 3D rainbow spin ensembles (origin-rooted or staggered along physical z in mm)
+  const sliceSpinTraces3d = (vecs, zmm, scene, staggered) => {
+    const nBins = rainbow3d.length;
+    const bins = Array.from({length: nBins}, () => ({x: [], y: [], z: []}));
+    const n = vecs.length;
+    for (let j = 0; j < n; j++) {
+      const b = Math.min(nBins - 1, Math.floor(j * nBins / n));
+      const v = vecs[j];
+      if (staggered) {
+        const zpos = zmm[j];
+        bins[b].x.push(zpos, zpos + 0.85 * v[0], null);
+        bins[b].y.push(0, v[1], null);
+        bins[b].z.push(0, v[2], null);
+      } else {
+        bins[b].x.push(0, v[0], null);
+        bins[b].y.push(0, v[1], null);
+        bins[b].z.push(0, v[2], null);
+      }
+    }
+    const trs = bins.map((bn, b) => ({
+      type: 'scatter3d', mode: 'lines', x: bn.x, y: bn.y, z: bn.z,
+      line: {color: rainbow3d[b], width: 3.5}, scene, showlegend: false, hoverinfo: 'skip'
+    }));
+    if (staggered) {
+      trs.unshift({
+        type: 'scatter3d', mode: 'lines', x: [zmm[0], zmm[zmm.length - 1]], y: [0, 0], z: [0, 0],
+        line: {color: C.gray, width: 2.5}, scene, showlegend: false, hoverinfo: 'skip'
+      });
+    }
+    return trs;
+  };
+
+  // ---- Slide 14: Malik staggered 3D magnetization across repetitions (smooth inside gradient, z in mm) ----
+  onSlide('spoiler-kspace', () => {
+    const el = document.getElementById('spoiler-kspace-plot');
+    const M = D.malik.staggered;
+    let fIdx = M.labels.indexOf('After TR 1');
+    if (fIdx < 0) fIdx = 5;
+    const draw = () => {
+      const tCur = M.t_ms[fIdx];
+      const net = M.net[fIdx];
+      const netXy = Math.hypot(net[0], net[1]);
+      return Plotly.react(el, [
+        line(M.b1_x, M.b1_y, 'B₁ (μT)', '#AB63FA', {xaxis: 'x', yaxis: 'y', line: {color: '#AB63FA', width: 2.4}, showlegend: false}),
+        {x: [tCur], y: [0], mode: 'markers', marker: {color: colors[4], size: 11}, xaxis: 'x', yaxis: 'y', showlegend: false, hoverinfo: 'skip'},
+        line(M.gz_x, M.gz_y, 'G<sub>z</sub>', '#00CC96', {xaxis: 'x2', yaxis: 'y2', line: {color: '#00CC96', width: 2.4}, showlegend: false}),
+        {x: [tCur], y: [0], mode: 'markers', marker: {color: colors[4], size: 11}, xaxis: 'x2', yaxis: 'y2', showlegend: false, hoverinfo: 'skip'},
+        ...sliceSpinTraces3d(M.frames[fIdx], M.z_mm, 'scene', true)
+      ], baseLayout({
+        margin: {l: 66, r: 10, t: 34, b: 112},
+        xaxis: {...axis, domain: [0.0, 0.44], anchor: 'y', range: [-1.0, M.tmax_ms + 1], showticklabels: false},
+        yaxis: {...axis, domain: [0.54, 0.96], anchor: 'x', title: {text: 'B₁', standoff: 8}},
+        xaxis2: {...axis, domain: [0.0, 0.44], anchor: 'y2', range: [-1.0, M.tmax_ms + 1], title: {text: 'Time (ms)', standoff: 8}},
+        yaxis2: {...axis, domain: [0.04, 0.46], anchor: 'x2', title: {text: 'G<sub>z</sub>', standoff: 8}},
+        shapes: [
+          {type: 'line', xref: 'x', yref: 'y domain', x0: tCur, x1: tCur, y0: 0, y1: 1, line: {color: colors[4], width: 2.2}},
+          {type: 'line', xref: 'x2', yref: 'y2 domain', x0: tCur, x1: tCur, y0: 0, y1: 1, line: {color: colors[4], width: 2.2}}
+        ],
+        scene: {
+          domain: {x: [0.46, 1.0], y: [0.0, 1.0]},
+          xaxis: {title: {text: 'z (mm)', font: {size: 15}}, range: [-5.8, 5.8], tickvals: [-5, 0, 5],
+            tickfont: {size: 13}, gridcolor: '#e5e9ed', zeroline: false},
+          yaxis: {title: {text: 'M<sub>y</sub>', font: {size: 15}}, range: [-1.15, 1.15], tickvals: [-1, 0, 1],
+            tickfont: {size: 13}, gridcolor: '#e5e9ed', zeroline: false},
+          zaxis: {title: {text: 'M<sub>z</sub>', font: {size: 15}}, range: [-1.1, 1.15], tickvals: [-1, 0, 1],
+            tickfont: {size: 13}, gridcolor: '#e5e9ed', zeroline: false},
+          aspectmode: 'manual', aspectratio: {x: 1.55, y: 0.95, z: 0.95},
+          camera: {eye: {x: 1.25, y: -1.85, z: 0.95}, projection: {type: 'orthographic'}},
+          bgcolor: 'rgba(0,0,0,0)', uirevision: 'malik-stag-cam-v2'
+        },
+        annotations: [
+          {xref: 'paper', yref: 'paper', x: 0.73, y: 1.02, xanchor: 'center', showarrow: false,
+           font: {size: 17, color: C.ink}, text: `<b>${M.labels[fIdx]}</b> · Spoiler: 2π rad/voxel · |Mean M<sub>xy</sub>| = ${netXy.toFixed(2)}`}
+        ],
+        sliders: [slider(M.labels.map((lb, i) => ({label: lb, method: 'skip', args: [i]})), 'Step: ', '', fIdx, {y: -0.20})]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { fIdx = e.step.args[0]; draw(); });
+  });
+
+  // ---- Slide 15: Gradient spoiling interactive (3 columns: After 1st spoiler | Echo |Mxy| | Steady-state echo) ----
+  onSlide('grad-spoil-interactive', () => {
+    const el = document.getElementById('grad-spoil-plot');
+    const S = D.spoiling;
+    let idx = 2; // start at 1 cycle (2π)
+    const draw = () => {
+      const c = S.sp_cases[idx];
+      const trs = c.echo.map((_, i) => i + 1);
+      return Plotly.react(el, [
+        ...fanTraces(c.fan_sp1, c.net_sp1, 'x', 'y', 0.50),
+        line(trs, c.echo, 'Gradient-spoiled', colors[0], {xaxis: 'x2', yaxis: 'y2'}),
+        line([1, trs.length], [S.ideal_30, S.ideal_30], 'Ideal spoiling (Ernst)', colors[4],
+             {xaxis: 'x2', yaxis: 'y2', line: {color: colors[4], width: 2.5, dash: 'dash'}}),
+        ...fanTraces(c.fan_ss, c.net_ss, 'x3', 'y3', 0.50)
+      ], baseLayout({
+        margin: {l: 58, r: 22, t: 54, b: 120},
+        legend: {orientation: 'h', x: 0.50, xanchor: 'center', y: 1.15, font: {size: 16}},
+        xaxis: {...axis, automargin: false, domain: [0.0, 0.25], anchor: 'y', range: [-0.62, 0.62], dtick: 0.25, constrain: 'domain', title: {text: 'M<sub>x</sub>', standoff: 6}, tickfont: {size: 12}},
+        yaxis: {...axis, automargin: false, domain: [0.10, 0.88], anchor: 'x', range: [-0.62, 0.62], dtick: 0.25, scaleanchor: 'x', scaleratio: 1, constrain: 'domain', title: {text: 'M<sub>y</sub>', standoff: 6}, tickfont: {size: 12}},
+        xaxis2: {...axis, domain: [0.33, 0.68], anchor: 'y2', range: [1, 120], title: {text: 'RF pulse number', standoff: 8}},
+        yaxis2: {...axis, domain: [0.06, 0.94], anchor: 'x2', range: [0, 0.55], title: {text: 'Echo |M<sub>xy</sub>|', standoff: 8}},
+        xaxis3: {...axis, automargin: false, domain: [0.75, 1.0], anchor: 'y3', range: [-0.62, 0.62], dtick: 0.25, constrain: 'domain', title: {text: 'M<sub>x</sub>', standoff: 6}, tickfont: {size: 12}},
+        yaxis3: {...axis, automargin: false, domain: [0.10, 0.88], anchor: 'x3', range: [-0.62, 0.62], dtick: 0.25, scaleanchor: 'x3', scaleratio: 1, constrain: 'domain', title: {text: 'M<sub>y</sub>', standoff: 6}, tickfont: {size: 12}},
+        annotations: [
+          {xref: 'x domain', yref: 'paper', x: 0.5, y: 0.93, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: '<b>After 1st spoiler</b>', font: {size: 17, color: C.ink}},
+          {xref: 'x3 domain', yref: 'paper', x: 0.5, y: 0.93, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: '<b>Steady-state echo</b>', font: {size: 17, color: C.ink}}
+        ],
+        sliders: [slider(S.sp_cases.map((x, i) => {
+          const radLbl = x.cycles === 0 ? '0' : (x.cycles === 0.25 ? 'π/2' : (x.cycles === 0.5 ? 'π' : `${2 * x.cycles}π`));
+          return {label: radLbl, method: 'skip', args: [i]};
+        }), 'Spoiler twist: ', ' rad/voxel', idx, {y: -0.22})]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { idx = e.step.args[0]; draw(); });
+  });
+
+  // ---- Slide 16: Gradient-spoiled ensemble (continuous uniform slider TR 1..100!) ----
+  onSlide('grad-spoil-anim', () => {
+    const el = document.getElementById('grad-anim-plot');
+    const A = D.spoiling.anim, ideal = D.spoiling.ideal_30;
+    const allTrs = A.grad_echo.map((_, i) => i + 1);
+    let f = 0;
+    const draw = () => {
+      const tr = A.trs[f];
+      return Plotly.react(el, [
+        ...fanTraces(A.grad_fans[f], A.grad_nets[f], 'x', 'y', 0.50),
+        line(allTrs, A.grad_echo, 'Gradient-spoiled (Δφ = 0°)', colors[0], {xaxis: 'x2', yaxis: 'y2'}),
+        line([1, 100], [ideal, ideal], 'Ideal spoiled gradient echo (Ernst)', colors[4], {xaxis: 'x2', yaxis: 'y2', line: {color: colors[4], width: 2.5, dash: 'dash'}}),
+        {x: [tr], y: [A.grad_echo[tr - 1]], mode: 'markers', marker: {color: '#111', size: 13}, xaxis: 'x2', yaxis: 'y2', showlegend: false}
+      ], baseLayout({
+        margin: {l: 64, r: 24, t: 42, b: 120},
+        legend: {orientation: 'h', x: 0.72, xanchor: 'center', y: 1.13, font: {size: 17}},
+        xaxis: {...axis, automargin: false, domain: [0.0, 0.38], anchor: 'y', range: [-0.62, 0.62], dtick: 0.25, tickangle: 0, tickfont: {size: 13}, constrain: 'domain', title: {text: 'M<sub>x</sub>', standoff: 6}},
+        yaxis: {...axis, automargin: false, domain: [0.04, 0.96], anchor: 'x', range: [-0.62, 0.62], dtick: 0.25, scaleanchor: 'x', scaleratio: 1, constrain: 'domain', title: {text: 'M<sub>y</sub>', standoff: 6}},
+        xaxis2: {...axis, domain: [0.47, 1.0], anchor: 'y2', range: [1, 100], title: {text: 'RF pulse number', standoff: 8}},
+        yaxis2: {...axis, domain: [0.04, 0.96], anchor: 'x2', range: [0, 0.55], title: {text: 'Echo |M<sub>xy</sub>|', standoff: 8}},
+        sliders: [slider(A.trs.map((v, i) => ({label: String(v), method: 'skip', args: [i]})), 'RF pulse number: ', '', f, {y: -0.22})]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { f = e.step.args[0]; draw(); });
+  });
+
+  // ---- Shared interactive 1-TR KomaMRI sequence slider (Slides 9, 14, and 18!) ----
+  const mountSeqSlider = (slideId, elId, S, opts) => {
+    onSlide(slideId, () => {
+      const el = document.getElementById(elId);
+      let idx = 0;
+      const draw = () => {
+        const c = S.trs[idx];
+        const phiVal = opts.fixedZero ? 0 : c.phi_deg;
+        const traces = c.traces.map(tr => ({
+          x: tr.x, y: tr.y, name: tr.name, type: 'scatter', mode: 'lines',
+          line: {color: tr.color, width: tr.name === 'Gz' ? 2.6 : 2.2}, hoverinfo: 'skip'
+        }));
+        return Plotly.react(el, traces, baseLayout({
+          margin: {l: 70, r: 24, t: 44, b: 112},
+          legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.15, font: {size: 16}},
+          xaxis: {...axis, range: [S.t_min, S.t_max], title: {text: 'Time (ms)', standoff: 8}},
+          yaxis: {...axis, range: [-27, 30], title: {text: 'RF (μT) / G (mT/m)', standoff: 8}},
+          shapes: [
+            {type: 'rect', xref: 'x', yref: 'paper', x0: S.sp_start, x1: S.sp_end, y0: 0, y1: 1,
+             fillcolor: opts.boxFill, line: {width: 0}},
+            {type: 'line', xref: 'x', yref: 'paper', x0: 0, x1: 0, y0: 0, y1: 1,
+             line: {color: '#6b7280', width: 1.6, dash: 'dash'}},
+            {type: 'line', xref: 'x', yref: 'paper', x0: S.tr_ms, x1: S.tr_ms, y0: 0, y1: 1,
+             line: {color: '#6b7280', width: 1.6, dash: 'dash'}}
+          ],
+          annotations: [
+            {xref: 'x', yref: 'y', x: 0.0, y: 26.2, xanchor: 'center', yanchor: 'middle', showarrow: false,
+             font: {size: 16, color: '#7b3eb8'}, text: `<b>RF phase φ<sub>${c.n}</sub> = ${phiVal}°</b>`},
+            {xref: 'x', yref: 'y', x: S.t_adc, y: 26.2, xanchor: 'center', yanchor: 'middle', showarrow: false,
+             font: {size: 16, color: '#0c7c94'}, text: `<b>ADC φ<sub>rx</sub> = ${phiVal}°</b>`},
+            {xref: 'x', yref: 'y', x: 0.5 * (S.sp_start + S.sp_end), y: 26.2, xanchor: 'center', yanchor: 'middle', showarrow: false,
+             font: {size: 16, color: opts.boxTextCol}, text: `<b>${opts.boxLabel}</b>`},
+            {xref: 'x', yref: 'y', x: 0.04, y: -23.5, xanchor: 'left', yanchor: 'middle', showarrow: false,
+             font: {size: 15, color: '#374151'}, text: '<b>t = 0</b>'},
+            {xref: 'x', yref: 'y', x: S.tr_ms + 0.04, y: -23.5, xanchor: 'left', yanchor: 'middle', showarrow: false,
+             font: {size: 15, color: '#374151'}, text: '<b>t = TR</b>'}
+          ],
+          sliders: [slider(S.trs.map((x, i) => ({label: String(x.n), method: 'skip', args: [i]})), 'RF pulse number n: ', '', idx, {x: 0.15, len: 0.70, y: -0.22})]
+        }), config);
+      };
+      draw();
+      el.on('plotly_sliderchange', e => { idx = e.step.args[0]; draw(); });
+    });
+  };
+  mountSeqSlider('bssfp-sequence', 'bssfp-seq-plot', D.spoiling.bssfp_seq,
+    {fixedZero: false, boxFill: 'rgba(42,127,184,0.14)', boxTextCol: '#2a7fb8', boxLabel: 'Rewind'});
+  mountSeqSlider('grad-spoil-sequence', 'grad-spoil-seq-plot', D.spoiling.rf_seq,
+    {fixedZero: true, boxFill: 'rgba(0,204,150,0.14)', boxTextCol: '#008f68', boxLabel: 'Spoiler'});
+  mountSeqSlider('rf-spoil-sequence', 'rf-spoil-seq-plot', D.spoiling.rf_seq,
+    {fixedZero: false, boxFill: 'rgba(0,204,150,0.14)', boxTextCol: '#008f68', boxLabel: 'Spoiler'});
+
+  // ---- Slide 18: Malik 3D spins in a slice under RF spoiling (Across slice first, maximized vertical space!) ----
+  onSlide('rf-spoil-slice', () => {
+    const el = document.getElementById('rf-spoil-slice-plot');
+    const R = D.malik.rf_slice;
+    let fIdx = R.trs.indexOf(30);
+    if (fIdx < 0) fIdx = 0;
+    let staggered = true; // Across slice (z) first, then Origin fan!
+    const draw = () => {
+      const gVecs = R.grad.frames[fIdx], rVecs = R.rf.frames[fIdx];
+      const gNet = R.grad.nets[fIdx], rNet = R.rf.nets[fIdx];
+      const makeScene = (dom, camId) => staggered ? {
+        domain: dom,
+        xaxis: {title: {text: 'z (mm)', font: {size: 14}}, range: [-5.6, 5.6], tickvals: [-5, 0, 5],
+          tickfont: {size: 12}, gridcolor: '#e5e9ed', zeroline: false},
+        yaxis: {title: {text: 'M<sub>y</sub>', font: {size: 14}}, range: [-1.05, 1.05], tickvals: [-1, 0, 1], tickfont: {size: 12}, gridcolor: '#e5e9ed', zeroline: false},
+        zaxis: {title: {text: 'M<sub>z</sub>', font: {size: 14}}, range: [-1.05, 1.05], tickvals: [-1, 0, 1], tickfont: {size: 12}, gridcolor: '#e5e9ed', zeroline: false},
+        aspectmode: 'manual', aspectratio: {x: 1.50, y: 0.96, z: 0.96},
+        camera: {eye: {x: 0.92, y: -1.36, z: 0.66}, projection: {type: 'orthographic'}},
+        bgcolor: 'rgba(0,0,0,0)', uirevision: camId + '-stag-v4'
+      } : {
+        domain: dom,
+        xaxis: {title: {text: 'M<sub>x</sub>', font: {size: 14}}, range: [-1.05, 1.05], tickvals: [-1, 0, 1], tickfont: {size: 12}, gridcolor: '#e5e9ed', zeroline: false},
+        yaxis: {title: {text: 'M<sub>y</sub>', font: {size: 14}}, range: [-1.05, 1.05], tickvals: [-1, 0, 1], tickfont: {size: 12}, gridcolor: '#e5e9ed', zeroline: false},
+        zaxis: {title: {text: 'M<sub>z</sub>', font: {size: 14}}, range: [-1.05, 1.05], tickvals: [-1, 0, 1], tickfont: {size: 12}, gridcolor: '#e5e9ed', zeroline: false},
+        aspectmode: 'cube',
+        camera: {eye: {x: 1.04, y: -1.14, z: 0.62}, projection: {type: 'orthographic'}},
+        bgcolor: 'rgba(0,0,0,0)', uirevision: camId + '-fan-v4'
+      };
+      const trs = [
+        ...sliceSpinTraces3d(gVecs, R.z_mm, 'scene', staggered),
+        ...sliceSpinTraces3d(rVecs, R.z_mm, 'scene2', staggered)
+      ];
+      if (!staggered) {
+        trs.push(
+          {...vec3d(gNet, C.ink, '', 0.024, 0.06, 0.13), scene: 'scene', showlegend: false},
+          {...vec3d(rNet, C.ink, '', 0.024, 0.06, 0.13), scene: 'scene2', showlegend: false}
+        );
+      }
+      return Plotly.react(el, trs, baseLayout({
+        margin: {l: 0, r: 0, t: 24, b: 86},
+        scene: makeScene({x: [0.0, 0.50], y: [0.0, 0.99]}, 'sl-g-v4'),
+        scene2: makeScene({x: [0.50, 1.0], y: [0.0, 0.99]}, 'sl-r-v4'),
+        annotations: [
+          {xref: 'paper', yref: 'paper', x: 0.25, y: 1.01, xanchor: 'center', showarrow: false,
+           font: {size: 19, color: C.ink}, text: '<b>Gradient-spoiled</b>'},
+          {xref: 'paper', yref: 'paper', x: 0.75, y: 1.01, xanchor: 'center', showarrow: false,
+           font: {size: 19, color: C.ink}, text: '<b>RF-spoiled (117°)</b>'}
+        ],
+        sliders: [slider(R.trs.map((v, i) => ({label: String(v), method: 'skip', args: [i]})), 'RF pulse number: ', '', fIdx, {x: 0.02, len: 0.62, y: -0.10})],
+        updatemenus: [{type: 'buttons', direction: 'right', x: 0.67, xanchor: 'left', y: -0.08, yanchor: 'top',
+          active: staggered ? 0 : 1, font: {size: 15, color: C.ink}, bordercolor: C.blue,
+          buttons: [
+            {label: 'Across slice (z)', method: 'skip', args: [true]},
+            {label: 'Origin fan', method: 'skip', args: [false]}
+          ]}]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { fIdx = e.step.args[0]; draw(); });
+    el.on('plotly_buttonclicked', e => { staggered = e.button.args[0]; draw(); });
+  });
+
+  // ---- Slide 19: Zur RF phase increment linked plots ----
+  onSlide('zur-rf-spoil', () => {
+    const el = document.getElementById('zur-plot');
+    let flip = '30';
+    let sIdx = D.spoiling.zur['30'].slider_angles.indexOf(117);
+    const draw = () => {
+      const Z = D.spoiling.zur[flip];
+      const dp = Z.slider_angles[sIdx];
+      const train = Z.trains[String(dp)];
+      const trs = train.map((_, i) => i + 1);
+      const swIdx = Z.sweep_angles.reduce((b, v, i) => Math.abs(v - dp) < Math.abs(Z.sweep_angles[b] - dp) ? i : b, 0);
+      const ymax = flip === '30' ? 0.52 : 0.42;
+      return Plotly.react(el, [
+        line(trs, train, `RF-spoiled (Δφ = ${dp}°)`, colors[0], {xaxis: 'x', yaxis: 'y'}),
+        line([1, trs.length], [Z.ideal, Z.ideal], 'Ideal spoiling', colors[4], {xaxis: 'x', yaxis: 'y', line: {color: colors[4], width: 2.5, dash: 'dash'}}),
+        line(Z.sweep_angles, Z.settled, 'Settled signal', colors[0], {xaxis: 'x2', yaxis: 'y2', showlegend: false}),
+        line([0, 180], [Z.ideal, Z.ideal], 'Ideal spoiling', colors[4], {xaxis: 'x2', yaxis: 'y2', showlegend: false, line: {color: colors[4], width: 2.5, dash: 'dash'}}),
+        {x: [dp], y: [Z.settled[swIdx]], mode: 'markers', marker: {color: colors[4], size: 13}, xaxis: 'x2', yaxis: 'y2', showlegend: false}
+      ], baseLayout({
+        margin: {l: 70, r: 24, t: 45, b: 118},
+        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.13, font: {size: 17}},
+        xaxis: {...axis, domain: [0.0, 0.45], anchor: 'y', range: [1, 120], title: {text: 'RF pulse number', standoff: 8}},
+        yaxis: {...axis, domain: [0.04, 0.96], anchor: 'x', range: [0, ymax], title: {text: 'Echo |M<sub>xy</sub>|', standoff: 8}},
+        xaxis2: {...axis, domain: [0.55, 1.0], anchor: 'y2', range: [0, 180], dtick: 30, title: {text: 'RF phase increment Δφ (°)', standoff: 8}},
+        yaxis2: {...axis, domain: [0.04, 0.96], anchor: 'x2', range: [0, ymax * 0.65], title: {text: 'Settled |M<sub>xy</sub>|', standoff: 8}},
+        annotations: [
+          {xref: 'x2', yref: 'y2', x: 117, y: Z.ideal, text: '117°', showarrow: true, arrowhead: 2, ay: -38, font: {size: 15, color: colors[2]}},
+          {xref: 'x2', yref: 'y2', x: 50, y: Z.ideal, text: '50°', showarrow: true, arrowhead: 2, ay: -38, font: {size: 15, color: colors[2]}}
+        ],
+        sliders: [slider(Z.slider_angles.map((v, i) => ({label: `${v}`, method: 'skip', args: [i]})), 'Δφ: ', '°', sIdx, {x: 0.03, len: 0.65, y: -0.22})],
+        updatemenus: [{type: 'buttons', direction: 'right', x: 0.72, xanchor: 'left', y: -0.20, yanchor: 'top',
+          active: flip === '30' ? 0 : 1, font: {size: 15, color: C.ink}, bordercolor: C.blue,
+          buttons: [{label: 'α = 30°', method: 'skip', args: ['30']}, {label: 'α = 90°', method: 'skip', args: ['90']}]}]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { sIdx = e.step.args[0]; draw(); });
+    el.on('plotly_buttonclicked', e => { flip = e.button.args[0]; draw(); });
+  });
+
+  // ---- Slide 20: Synchronized Gradient-spoiled vs RF-spoiled ensembles (near Ernst angle α = 16° for larger RF-spoiled arrow!) ----
+  onSlide('rf-vs-grad-anim', () => {
+    const el = document.getElementById('rf-vs-grad-plot');
+    const A = D.spoiling.anim20, ideal = A.ideal;
+    const allTrs = A.grad_echo.map((_, i) => i + 1);
+    let f = 0;
+    const draw = () => {
+      const tr = A.trs[f];
+      return Plotly.react(el, [
+        ...fanTraces(A.grad_fans[f], A.grad_nets[f], 'x', 'y', 0.65),
+        ...fanTraces(A.rf_fans[f], A.rf_nets[f], 'x2', 'y2', 0.65),
+        line(allTrs, A.grad_echo, 'Gradient-spoiled', colors[1], {xaxis: 'x3', yaxis: 'y3'}),
+        line(allTrs, A.rf_echo, 'RF-spoiled', colors[0], {xaxis: 'x3', yaxis: 'y3'}),
+        line([1, 100], [ideal, ideal], 'Ideal spoiling', colors[4], {xaxis: 'x3', yaxis: 'y3', line: {color: colors[4], width: 2.2, dash: 'dash'}}),
+        {x: [tr, tr], y: [A.grad_echo[tr - 1], A.rf_echo[tr - 1]], mode: 'markers',
+         marker: {color: [colors[1], colors[0]], size: 12, line: {color: '#111', width: 1.5}}, xaxis: 'x3', yaxis: 'y3', showlegend: false}
+      ], baseLayout({
+        margin: {l: 60, r: 24, t: 48, b: 120},
+        legend: {orientation: 'h', x: 0.78, xanchor: 'center', y: 1.14, font: {size: 16}},
+        xaxis: {...axis, automargin: false, domain: [0.0, 0.25], anchor: 'y', range: [-0.72, 0.72], dtick: 0.3, tickangle: 0, constrain: 'domain', title: {text: 'M<sub>x</sub>', standoff: 6}, tickfont: {size: 12}},
+        yaxis: {...axis, automargin: false, domain: [0.10, 0.88], anchor: 'x', range: [-0.72, 0.72], dtick: 0.3, scaleanchor: 'x', scaleratio: 1, constrain: 'domain', title: {text: 'M<sub>y</sub>', standoff: 6}, tickfont: {size: 12}},
+        xaxis2: {...axis, automargin: false, domain: [0.28, 0.53], anchor: 'y2', range: [-0.72, 0.72], dtick: 0.3, tickangle: 0, constrain: 'domain', title: {text: 'M<sub>x</sub>', standoff: 6}, tickfont: {size: 12}},
+        yaxis2: {...axis, automargin: false, domain: [0.10, 0.88], anchor: 'x2', range: [-0.72, 0.72], dtick: 0.3, scaleanchor: 'x2', scaleratio: 1, constrain: 'domain', showticklabels: false, tickfont: {size: 12}},
+        xaxis3: {...axis, domain: [0.60, 1.0], anchor: 'y3', range: [1, 100], title: {text: 'RF pulse number', standoff: 8}},
+        yaxis3: {...axis, domain: [0.06, 0.94], anchor: 'x3', range: [0, 0.68], title: {text: 'Echo |M<sub>xy</sub>|', standoff: 8}},
+        annotations: [
+          {xref: 'x domain', yref: 'paper', x: 0.5, y: 0.92, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: '<b>Gradient-spoiled</b>', font: {size: 17, color: C.ink}},
+          {xref: 'x2 domain', yref: 'paper', x: 0.5, y: 0.92, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: '<b>RF-spoiled (50°)</b>', font: {size: 17, color: C.ink}}
+        ],
+        sliders: [slider(A.trs.map((v, i) => ({label: String(v), method: 'skip', args: [i]})), 'RF pulse number: ', '', f, {y: -0.22})]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { f = e.step.args[0]; draw(); });
+  });
+
+  // ---- Slide 22: Square centered repeated 2D k-space with fixed Gx spoiler = 2π/voxel (250 m^-1) ----
+  onSlide('spatial-aliasing', () => {
+    const el = document.getElementById('aliasing-plot');
+    const A = D.aliasing;
+    const kSpoil = 250.0; // Gx spoiler = 2π rad per 4 mm voxel -> lands directly on the 2nd peak (1/Δx = 250 m^-1)!
+    const ix = A.k_axis.reduce((best, v, i) => Math.abs(v - kSpoil) < Math.abs(A.k_axis[best] - kSpoil) ? i : best, 0);
+    const kxVal = A.k_axis[ix];
+    let mIdx = 2; // start on Δx = 4 mm (buttons ordered: 1 mm, 2 mm, 4 mm, 4 mm + jitter)
+    const draw = () => {
+      const c = A.cases[mIdx];
+      const rk = A.real_k_half;
+      return Plotly.react(el, [
+        grayImg(c.kimg, {x: A.k_axis, y: A.k_axis, xaxis: 'x', yaxis: 'y'}),
+        {x: [0, kxVal], y: [0, 0], mode: 'lines', name: 'Gₓ spoiler (2π / 4 mm = 250 m⁻¹)', line: {color: colors[4], width: 4}, xaxis: 'x', yaxis: 'y'},
+        {x: [kxVal], y: [0], mode: 'markers', marker: {color: colors[4], size: 12, line: {color: '#fff', width: 2}}, xaxis: 'x', yaxis: 'y', showlegend: false},
+        line(A.k_axis, A.ref_1d, 'Reference (Δx<sub>s</sub> = 1 mm)', '#89939c', {xaxis: 'x2', yaxis: 'y2', line: {color: '#89939c', width: 2.5, dash: 'dash'}}),
+        line(A.k_axis, c.sig_1d, c.desc, c.jitter ? colors[2] : colors[0], {xaxis: 'x2', yaxis: 'y2'}),
+        {x: [kxVal], y: [c.sig_1d[ix]], mode: 'markers', marker: {color: colors[4], size: 13}, xaxis: 'x2', yaxis: 'y2', showlegend: false}
+      ], baseLayout({
+        margin: {l: 70, r: 24, t: 58, b: 96},
+        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.17, font: {size: 15}},
+        xaxis: {...axis, domain: [0.0, 0.44], anchor: 'y', range: [-620, 620], dtick: 250, constrain: 'domain', title: {text: 'k<sub>x</sub> (m⁻¹)', standoff: 8}},
+        yaxis: {...axis, domain: [0.04, 0.92], anchor: 'x', range: [-620, 620], dtick: 250, scaleanchor: 'x', scaleratio: 1, constrain: 'domain', title: {text: 'k<sub>y</sub> (m⁻¹)', standoff: 8}},
+        xaxis2: {...axis, domain: [0.54, 1.0], anchor: 'y2', range: [-620, 620], dtick: 250, title: {text: 'k<sub>x</sub> (m⁻¹)', standoff: 8}},
+        yaxis2: {...axis, domain: [0.04, 0.92], anchor: 'x2', range: [-0.03, 1.18], title: {text: '|S(k<sub>x</sub>, 0)| / |S(0, 0)|', standoff: 8}},
+        shapes: [
+          {type: 'rect', xref: 'x', yref: 'y', x0: -rk, x1: rk, y0: -rk, y1: rk,
+           line: {color: '#19D3F3', width: 2.2, dash: 'dash'}},
+          {type: 'rect', xref: 'x2', yref: 'y2 domain', x0: -rk, x1: rk, y0: 0, y1: 1,
+           fillcolor: 'rgba(25,211,243,0.08)', line: {color: '#19D3F3', width: 1.8, dash: 'dash'}},
+          {type: 'line', xref: 'x2', yref: 'y2 domain', x0: kxVal, x1: kxVal, y0: 0, y1: 1, line: {color: colors[4], width: 2, dash: 'dot'}}
+        ],
+        annotations: [
+          {xref: 'x domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: '<b>2D k-space</b>', font: {size: 16, color: C.ink}},
+          {xref: 'x', yref: 'y', x: 0, y: rk + 28, xanchor: 'center', yanchor: 'bottom', showarrow: false,
+           text: 'Acquired k-space', font: {size: 13, color: '#19D3F3'}},
+          {xref: 'x2', yref: 'y2 domain', x: 0, y: 0.97, xanchor: 'center', yanchor: 'top', showarrow: false,
+           text: 'Acquired k-space', font: {size: 13, color: '#0d8aa1'}}
+        ],
+        updatemenus: [{type: 'buttons', direction: 'right', x: 0.50, xanchor: 'center', y: -0.18, yanchor: 'top', active: mIdx,
+          font: {size: 15, color: C.ink}, bordercolor: C.blue,
+          buttons: A.cases.map((x, i) => ({label: x.label, method: 'skip', args: [i]}))}]
+      }), config);
+    };
+    draw();
+    el.on('plotly_buttonclicked', e => { mIdx = e.button.args[0]; draw(); });
+  });
+
+  // ---- Slide 24: KomaUI-style 1-Voxel (x-y) | 2D k-space (marked spurious echoes) | Gradient-spoiled (Gy spoiler 1.25 cyc/vox) ----
+  onSlide('spatial-convergence', () => {
+    const el = document.getElementById('spatial-conv-plot');
+    const C23 = D.three_way.conv_grad;
+    let mKey = 'unif';
+    let nIdx = 0; // start at Ny = 1 spin/voxel so displaced spurious echoes at ky = ±62.5 m^-1 jump out immediately
+    const draw = () => {
+      const item = C23[mKey][nIdx];
+      const modeLbl = mKey === 'unif' ? 'Uniform grid' : (mKey === 'urand' ? 'Uniform random' : 'Gaussian σ = 0.5 Δy');
+      const dotCol = mKey === 'unif' ? colors[0] : (mKey === 'urand' ? colors[3] : colors[2]);
+      const mSize = item.ny <= 4 ? 10 : (item.ny <= 16 ? 7 : 5);
+      const showEchoes = (mKey === 'unif' && item.ny <= 4);
+      const shapes = [
+        {type: 'rect', xref: 'x', yref: 'y', x0: -2, x1: 2, y0: -2, y1: 2,
+         fillcolor: 'rgba(42,127,184,0.08)', line: {color: C.ink, width: 2, dash: 'dash'}}
+      ];
+      const anns = [
+        {xref: 'x domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+         text: `<b>Voxel 4×4 mm (${modeLbl})</b>`, font: {size: 16, color: C.ink}},
+        {xref: 'x', yref: 'y', x: -1.35, y: 1.45, axref: 'x', ayref: 'y', ax: -1.35, ay: -1.45,
+         text: '', showarrow: true, arrowhead: 2, arrowwidth: 2, arrowcolor: colors[4]},
+        {xref: 'x', yref: 'y', x: -1.18, y: 1.38, yanchor: 'middle', xanchor: 'left', showarrow: false,
+         text: 'G<sub>y</sub> spoiler', font: {size: 13, color: colors[4]}},
+        {xref: 'x2 domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+         text: '<b>2D k-space</b>', font: {size: 17, color: C.ink}},
+        {xref: 'x3 domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+         text: `<b>Gradient-spoiled (n<sub>y</sub> = ${item.ny})</b>`, font: {size: 17, color: C.ink}}
+      ];
+      if (showEchoes) {
+        // Predicted aliased echoes: ky = ±(m/Δy - p·k_spoil) = ±62.5 m^-1 -> rows 16 and 48 in 64x64 k-space!
+        shapes.push(
+          {type: 'circle', xref: 'x2', yref: 'y2', x0: 25, x1: 39, y0: 9, y1: 23,
+           line: {color: '#ff6b6b', width: 2.2, dash: 'dot'}},
+          {type: 'circle', xref: 'x2', yref: 'y2', x0: 25, x1: 39, y0: 41, y1: 55,
+           line: {color: '#ff6b6b', width: 2.2, dash: 'dot'}}
+        );
+        anns.push(
+          {xref: 'x2', yref: 'y2', x: 39, y: 48, axref: 'x2', ayref: 'y2', ax: 50, ay: 57,
+           text: '<b>Spurious<br>echoes</b>', showarrow: true, arrowhead: 2, arrowwidth: 1.8, arrowcolor: '#ff6b6b',
+           font: {size: 13, color: '#ff6b6b'}, bgcolor: 'rgba(0,0,0,0.55)', borderpad: 2}
+        );
+      }
+      return Plotly.react(el, [
+        {x: item.px, y: item.py, type: 'scatter', mode: 'markers', showlegend: false, hoverinfo: 'skip',
+         marker: {color: dotCol, size: mSize, opacity: 0.9},
+         xaxis: 'x', yaxis: 'y'},
+        grayImg(item.kimg, {xaxis: 'x2', yaxis: 'y2'}),
+        grayImg(item.img, {xaxis: 'x3', yaxis: 'y3'})
+      ], baseLayout({
+        margin: {l: 56, r: 16, t: 38, b: 138},
+        xaxis: {...axis, domain: [0.0, 0.25], anchor: 'y', range: [-2.8, 2.8], dtick: 2, title: {text: 'x (mm)', standoff: 4}},
+        yaxis: {...axis, domain: [0.14, 0.92], anchor: 'x', range: [-2.8, 2.8], dtick: 2, scaleanchor: 'x', scaleratio: 1, title: {text: 'y (mm)', standoff: 4}},
+        xaxis2: {domain: [0.33, 0.64], anchor: 'y2', visible: false, constrain: 'domain'},
+        yaxis2: {domain: [0.08, 0.92], anchor: 'x2', visible: false, scaleanchor: 'x2', scaleratio: 1, constrain: 'domain'},
+        xaxis3: {domain: [0.69, 1.0], anchor: 'y3', visible: false, constrain: 'domain'},
+        yaxis3: {domain: [0.08, 0.92], anchor: 'x3', visible: false, scaleanchor: 'x3', scaleratio: 1, constrain: 'domain'},
+        shapes: shapes,
+        annotations: anns,
+        sliders: [slider(C23.nys.map((v, i) => ({label: String(v), method: 'skip', args: [i]})), 'Spins per voxel n<sub>y</sub>: ', '', nIdx, {x: 0.15, len: 0.70, y: -0.10, pad: {t: 4}})],
+        updatemenus: [{type: 'buttons', direction: 'right', x: 0.50, xanchor: 'center', y: -0.30, yanchor: 'top',
+          active: mKey === 'unif' ? 0 : (mKey === 'urand' ? 1 : 2),
+          font: {size: 14, color: C.ink}, bordercolor: C.blue,
+          buttons: [
+            {label: 'Uniform grid', method: 'skip', args: ['unif']},
+            {label: 'Uniform random U(−Δy/2, Δy/2)', method: 'skip', args: ['urand']},
+            {label: 'Gaussian jitter (JEMRIS, σ = 0.5 Δy)', method: 'skip', args: ['jit']}
+          ]}]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => { nIdx = e.step.args[0]; draw(); });
+    el.on('plotly_buttonclicked', e => { mKey = e.button.args[0]; draw(); });
+  });
+
+  // ---- Slide 25: KomaUI-style 1-Voxel (y-z) | 2D k-space | RF-spoiled image with BOTH Gy + Gz spoilers & Ny/Nz sliders ----
+  onSlide('slice-undersampling', () => {
+    const el = document.getElementById('slice-conv-plot');
+    const C24 = D.three_way.conv_rf;
+    let iy = 0; // start at Ny = 1, Nz = 1 (dramatic RF-spoiling failure) -> increase Ny OR Nz!
+    let iz = 0;
+    const draw = () => {
+      const item = C24.grid[iz][iy];
+      const ny = item.ny, nz = item.nz;
+      // Build exact (y, z) spin grid inside the 4 mm × 10 mm voxel (cap per axis at 16 only when both > 16)
+      const nyVis = (ny > 16 && nz > 16) ? 16 : ny;
+      const nzVis = (ny > 16 && nz > 16) ? 16 : nz;
+      const ys = Array.from({length: nyVis}, (_, i) => -2 + (4 / nyVis) * (i + 0.5));
+      const zs = Array.from({length: nzVis}, (_, j) => -5 + (10 / nzVis) * (j + 0.5));
+      const px = [], py = [];
+      for (const zv of zs) for (const yv of ys) { px.push(yv); py.push(zv); }
+      const nTot = px.length;
+      const mSize = nTot <= 16 ? 9 : (nTot <= 64 ? 5.5 : 3.5);
+      return Plotly.react(el, [
+        {x: px, y: py, type: 'scatter', mode: 'markers', showlegend: false, hoverinfo: 'skip',
+         marker: {color: colors[0], size: mSize, opacity: 0.9},
+         xaxis: 'x', yaxis: 'y'},
+        grayImg(item.kimg, {xaxis: 'x2', yaxis: 'y2'}),
+        grayImg(item.img, {xaxis: 'x3', yaxis: 'y3'})
+      ], baseLayout({
+        margin: {l: 56, r: 16, t: 38, b: 108},
+        xaxis: {...axis, domain: [0.0, 0.25], anchor: 'y', range: [-3.0, 3.0], dtick: 2, title: {text: 'y (mm)', standoff: 4}},
+        yaxis: {...axis, domain: [0.14, 0.92], anchor: 'x', range: [-6.4, 6.4], dtick: 5, title: {text: 'z (mm)', standoff: 4}},
+        xaxis2: {domain: [0.33, 0.64], anchor: 'y2', visible: false, constrain: 'domain'},
+        yaxis2: {domain: [0.08, 0.92], anchor: 'x2', visible: false, scaleanchor: 'x2', scaleratio: 1, constrain: 'domain'},
+        xaxis3: {domain: [0.69, 1.0], anchor: 'y3', visible: false, constrain: 'domain'},
+        yaxis3: {domain: [0.08, 0.92], anchor: 'x3', visible: false, scaleanchor: 'x3', scaleratio: 1, constrain: 'domain'},
+        shapes: [
+          {type: 'rect', xref: 'x', yref: 'y', x0: -2, x1: 2, y0: -5, y1: 5,
+           fillcolor: 'rgba(42,127,184,0.08)', line: {color: C.ink, width: 2, dash: 'dash'}}
+        ],
+        annotations: [
+          {xref: 'x domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: '<b>Voxel 4×10 mm (y–z)</b>', font: {size: 16, color: C.ink}},
+          {xref: 'x', yref: 'y', x: 1.5, y: 5.55, axref: 'x', ayref: 'y', ax: -1.5, ay: 5.55,
+           text: '', showarrow: true, arrowhead: 2, arrowwidth: 1.8, arrowcolor: colors[4]},
+          {xref: 'x', yref: 'y', x: 0, y: 5.72, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: 'G<sub>y</sub>', font: {size: 13, color: colors[4]}},
+          {xref: 'x', yref: 'y', x: -2.45, y: 3.5, axref: 'x', ayref: 'y', ax: -2.45, ay: -3.5,
+           text: '', showarrow: true, arrowhead: 2, arrowwidth: 1.8, arrowcolor: colors[2]},
+          {xref: 'x', yref: 'y', x: -2.55, y: 4.0, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: 'G<sub>z</sub>', font: {size: 13, color: colors[2]}},
+          {xref: 'x2 domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: '<b>2D k-space</b>', font: {size: 17, color: C.ink}},
+          {xref: 'x3 domain', yref: 'paper', x: 0.5, y: 0.96, yanchor: 'bottom', xanchor: 'center', showarrow: false,
+           text: `<b>RF-spoiled (n<sub>y</sub>=${ny}, n<sub>z</sub>=${nz})</b>`, font: {size: 17, color: C.ink}}
+        ],
+        sliders: [
+          slider(C24.nys.map((v, i) => ({label: String(v), method: 'skip', args: ['ny', i]})), 'Spins along y (n<sub>y</sub>): ', '', iy, {x: 0.04, len: 0.42, y: -0.12, pad: {t: 4}}),
+          slider(C24.nzs.map((v, i) => ({label: String(v), method: 'skip', args: ['nz', i]})), 'Spins along z (n<sub>z</sub>): ', '', iz, {x: 0.54, len: 0.42, y: -0.12, pad: {t: 4}})
+        ]
+      }), config);
+    };
+    draw();
+    el.on('plotly_sliderchange', e => {
+      const [axisKey, idx] = e.step.args;
+      if (axisKey === 'ny') iy = idx; else iz = idx;
+      draw();
+    });
+  });
+
+  // ---- Slide 26: Three-way matched brain comparison (50% larger brain images + Koma plot_seq strips + shared legend) ----
+  onSlide('three-way-compare', () => {
+    const el = document.getElementById('three-way-plot');
+    const T = D.three_way;
+    let common = true;
+    const draw = () => {
+      // Exact 0.218 domain width centered on the 3 grid columns (16.7%, 50.0%, 83.3%) so sequence strips match the square brain image width pixel-for-pixel!
+      const doms = [[0.058, 0.276], [0.391, 0.609], [0.724, 0.942]];
+      const traces = [];
+      const anns = [];
+      const layout = baseLayout({
+        margin: {l: 8, r: 8, t: 50, b: 42},
+        showlegend: true,
+        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.16, font: {size: 14}}
+      });
+      T.cases.forEach((c, i) => {
+        const sx = i === 0 ? 'x' : `x${i + 1}`, sy = i === 0 ? 'y' : `y${i + 1}`;
+        const ix = `x${i + 4}`, iy = `y${i + 4}`;
+        c.seq_traces.forEach(tr => {
+          traces.push({
+            x: tr.x, y: tr.y, name: tr.name, type: 'scatter', mode: 'lines',
+            line: {color: tr.color, width: tr.name === 'Gz' ? 2.6 : 2.0},
+            xaxis: sx, yaxis: sy, showlegend: i === 0, legendgroup: tr.name, hoverinfo: 'skip'
+          });
+        });
+        traces.push(grayImg(common ? c.img_common : c.img_norm, {xaxis: ix, yaxis: iy}));
+        layout[sx === 'x' ? 'xaxis' : `xaxis${i + 1}`] = {domain: doms[i], anchor: sy, range: [0, c.seq_dur_ms], visible: false};
+        layout[sy === 'y' ? 'yaxis' : `yaxis${i + 1}`] = {domain: [0.80, 0.96], anchor: sx, visible: false};
+        layout[`xaxis${i + 4}`] = {domain: doms[i], anchor: iy, visible: false, constrain: 'domain'};
+        layout[`yaxis${i + 4}`] = {domain: [0.01, 0.78], anchor: ix, visible: false, scaleanchor: ix, scaleratio: 1, constrain: 'domain'};
+        anns.push(
+          {xref: `${sx} domain`, yref: 'paper', x: 0.5, y: 0.99, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: `<b>${c.name}</b>`, font: {size: 18, color: C.ink}}
+        );
+      });
+      layout.annotations = anns;
+      layout.updatemenus = [{type: 'dropdown', direction: 'up', x: 0.5, xanchor: 'center', y: -0.03, yanchor: 'top',
+        active: common ? 0 : 1, font: {size: 16, color: C.ink}, bordercolor: C.blue,
+        buttons: [
+          {label: 'Common scale', method: 'skip', args: [true]},
+          {label: 'Individually normalized (contrast)', method: 'skip', args: [false]}
+        ]}];
+      return Plotly.react(el, traces, layout, config);
+    };
+    draw();
+    el.on('plotly_buttonclicked', e => { common = e.button.args[0]; draw(); });
+  });
+});
+</script>
+```
