@@ -1,0 +1,127 @@
+name: Update lecture views badge
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: youtube-views
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'cncastillo/bios-214' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sum lifetime video views and publish Shields endpoint
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          # Verified on the public playlist page and instructor's channel; Lecture 1 is seYc_HmnAe4.
+          PLAYLIST_ID: PLF_yz5Cri1V4
+        with:
+          script: |
+            if (!process.env.YOUTUBE_API_KEY) {
+              throw new Error('Add the YOUTUBE_API_KEY Actions secret; previous badge preserved.');
+            }
+
+            async function youtube(resource, params) {
+              const url = new URL(`https://www.googleapis.com/youtube/v3/${resource}`);
+              url.search = new URLSearchParams(params);
+              const response = await fetch(url, {
+                headers: { 'X-Goog-Api-Key': process.env.YOUTUBE_API_KEY },
+                signal: AbortSignal.timeout(30000),
+              });
+              if (!response.ok) {
+                throw new Error(`YouTube ${resource}: HTTP ${response.status}; previous badge preserved.`);
+              }
+              const data = await response.json();
+              if (!Array.isArray(data.items)) {
+                throw new Error('Invalid YouTube response; previous badge preserved.');
+              }
+              return data;
+            }
+
+            const videoIds = new Set();
+            let pageToken = '';
+            do {
+              const page = await youtube('playlistItems', {
+                part: 'contentDetails',
+                playlistId: process.env.PLAYLIST_ID,
+                maxResults: '50',
+                ...(pageToken ? { pageToken } : {}),
+              });
+              for (const item of page.items) {
+                if (item.contentDetails?.videoId) videoIds.add(item.contentDetails.videoId);
+              }
+              pageToken = page.nextPageToken;
+            } while (pageToken);
+
+            const ids = [...videoIds];
+            let total = 0n;
+            let visibleVideos = 0;
+            for (let start = 0; start < ids.length; start += 50) {
+              // Video statistics include views from direct links as well as playlist playback.
+              const page = await youtube('videos', {
+                part: 'statistics',
+                id: ids.slice(start, start + 50).join(','),
+              });
+              // Deleted/private videos are omitted by the API; skip unavailable statistics too.
+              for (const video of page.items) {
+                const count = video.statistics?.viewCount;
+                if (count === undefined) continue;
+                if (!/^\d+$/.test(count)) throw new Error('Invalid view count; previous badge preserved.');
+                total += BigInt(count);
+                visibleVideos++;
+              }
+            }
+            if (visibleVideos === 0) {
+              core.warning('No visible videos; previous badge preserved.');
+              return;
+            }
+
+            const badge = {
+              schemaVersion: 1,
+              label: 'BIOS 214 Aut 26 views',
+              message: total.toString(),
+              color: 'red',
+              namedLogo: 'youtube',
+              cacheSeconds: 300,
+            };
+            const content = JSON.stringify(badge, null, 2) + '\n';
+            const branch = 'badges';
+            const path = 'youtube-views.json';
+            const repo = context.repo;
+            let previous;
+            try {
+              const { data } = await github.rest.repos.getContent({ ...repo, path, ref: branch });
+              previous = data;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            if (previous) {
+              const oldBadge = JSON.parse(Buffer.from(previous.content, 'base64').toString('utf8'));
+              if (oldBadge.message === badge.message) {
+                core.info(`Unchanged: ${total} lifetime views across ${visibleVideos} videos.`);
+                return;
+              }
+              await github.rest.repos.createOrUpdateFileContents({
+                ...repo, branch, path, sha: previous.sha,
+                message: `Update lecture views to ${total}`,
+                content: Buffer.from(content).toString('base64'),
+              });
+            } else {
+              // Bootstrap a data-only branch after the first successful YouTube response.
+              const { data: tree } = await github.rest.git.createTree({
+                ...repo, tree: [{ path, mode: '100644', type: 'blob', content }],
+              });
+              const { data: commit } = await github.rest.git.createCommit({
+                ...repo, message: `Initialize lecture views at ${total}`, tree: tree.sha, parents: [],
+              });
+              await github.rest.git.createRef({ ...repo, ref: `refs/heads/${branch}`, sha: commit.sha });
+            }
+            core.info(`Published ${total} lifetime views across ${visibleVideos} videos.`);
