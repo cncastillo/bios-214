@@ -26,7 +26,7 @@ AI may generate complete code, debug implementations, produce visualizations, an
 
 - The same repository contains Lecture N at `lecture/N/slidesN.qmd`, with supporting images in `lecture/N/figures/`. Paths are relative to the repository root.
 - Lab X corresponds to Lecture X. For help with Lab X, use relevant material from Lectures 1 through X, prioritizing Lecture X; consult Lecture 0 for course policies and workflow. Do not assume students have covered later lectures.
-- For conceptual help or MRI design choices, search the lecture sources for the relevant topic and read the applicable slide text, speaker notes, and figures. Read only what is needed; skip embedded logo data and theme styles. Prefer the `.qmd` source over generated HTML when looking up content.
+- For conceptual help or MRI design choices, search the lecture sources for the relevant topic and read the applicable slide text and figures. Read only what is needed; skip embedded logo data and theme styles. Prefer the `.qmd` source over generated HTML when looking up content.
 - In chat, reference the lecture number and exact slide heading, linking directly to the specific slide using its verified `#label` anchor from the `.qmd` heading (`{#label}` -> `https://cncastillo.github.io/bios-214/lecture/N/#/label`). Fall back to `https://cncastillo.github.io/bios-214/lecture/N/` only when the slide has no explicit `#label`; never invent slide numbers or anchors.
 - Do not cite "To be uploaded soon!" placeholders as teaching content. If the topic is not covered, say so and use an authoritative external source, distinguishing that explanation from the course material.
 

@@ -233,10 +233,6 @@ $$
 :::
 :::
 
-::: notes
-B(t_0) =  (B1x, B1y, Gz z - domega_Rf/gamma)
-:::
-
 # We can use frequency to encode spatial coordinates {.compact}
 
 ::: {.columns .art-columns .field-columns}
@@ -248,12 +244,6 @@ $$\boldsymbol{B}(t_1)=
 \begin{bmatrix}0\\0\\G_x x\end{bmatrix}$$
 
 :::
-:::
-
-::: notes
-Change bandwidth for acquisition bandwidth definition
-
-Also B(t_1) =  show RF stuff = 0, G_x . x
 :::
 
 # Paul Lauterbur (1973) {.compact}
@@ -293,10 +283,6 @@ $$\boldsymbol{B}(t_{1/2})=
 :::
 :::
 
-::: notes
-Also B(t_1/2) =  show RF stuff = 0, G_y . y
-:::
-
 # If we frequency encode after phase encoding we can differentiate the signals! {#read-frequency-after-encoding-phase .compact}
 
 ::: {.encoding-layout}
@@ -311,14 +297,6 @@ Also B(t_1/2) =  show RF stuff = 0, G_y . y
 
 Now we listen
 :::
-:::
-
-::: notes
-Sequence:
-
-B(t_0)=(B1x, B1y, Gz z - domega_Rf/gamma) -> B(t_1/2)=(0,0,Gy y) -> B(t_1) =(0,0,Gx x)
-
-Make antenna that listents black
 :::
 
 # The acquired signal is a superposition of complex sinusoids {.compact}
@@ -361,10 +339,6 @@ Why is the exponential negative?
 :::
 :::
 
-::: notes
-Change for e and i to use serif in image
-:::
-
 # The signal equation {#the-signal-equation-is-a-fourier-transform}
 
 ::: {.columns .equation-columns}
@@ -376,10 +350,6 @@ $$\boldsymbol{k}(t)=\frac{\gamma}{2\pi}\int_0^t\boldsymbol{G}(\tau)\,\mathrm d\t
 
 $$S(t)=\int_V m(\boldsymbol{x})\,\mathrm e^{-\mathrm i2\pi\boldsymbol{k}(t)\cdot\boldsymbol{x}}\,\mathrm d\boldsymbol{x}$$
 :::
-:::
-
-::: notes
-Right put formulas of kspace first, then S integrated in V/volume (x vector) so S(t) = …
 :::
 
 # Peter Mansfield (1973) {.compact}
@@ -398,10 +368,6 @@ Nottingham, 1978 · Photograph: BBC *Tomorrow’s World*, 1978
 Mansfield & Grannell, [*NMR “diffraction” in solids?*, J. Phys. C (1973)](https://doi.org/10.1088/0022-3719/6/22/007)
 :::
 
-::: notes
-Update location and year of pictures for lauterbur, nottingham , not sure when that bbc archive was taken
-:::
-
 # Nobel prize worthy contributions
 
 ::: {.columns .history-columns .nobel-columns}
@@ -415,10 +381,6 @@ Felix Bloch · **1952**
 
 Peter Mansfield and Paul Lauterbur · **2003**
 :::
-:::
-
-::: notes
-Add years they won nobel prizes
 :::
 
 # Must watch for those curious about MRI history!
@@ -475,10 +437,6 @@ bios_plot([
 :::
 :::
 
-::: notes
-Use latex Gx Gy white background
-:::
-
 # K-space trajectory: Multiple lines
 
 ```{=html}
@@ -492,10 +450,6 @@ $$\mathrm e^{\mathrm i2\pi\boldsymbol{k}\cdot\boldsymbol{x}}$$
 ```{=html}
 <div id="spatial-pattern" class="demo"></div>
 ```
-
-::: notes
-You can use brain image in next slide
-:::
 
 # Which operation needs to be done here?
 
@@ -512,10 +466,6 @@ $$\mathcal F^{-1}$$
 ```{julia}
 image_pair_plot(klog(K), brain_image)
 ```
-
-::: notes
-Formula mathcal F (inverse fourier transform)
-:::
 
 # k-space extent determines spatial resolution {.sizing-slide}
 
