@@ -627,12 +627,6 @@ $$\boldsymbol{k}(t)=\frac{\gamma}{2\pi}\int_0^t\boldsymbol{G}(\tau)\,\mathrm d\t
 [Pauly, Nishimura, and Macovski, *A k-space analysis of small-tip-angle excitation* (1989)](https://doi.org/10.1016/0022-2364(89)90265-5)
 :::
 
-::: notes
-The phase-encoding gradient selects the line's vertical position. Advance the slider to the next TR and watch the acquired lines accumulate.
-
-Pause at the negative $G_z$ lobe after the sinc pulse. In the small-tip model, each increment of excitation accrues slice-direction phase from the gradient area that follows it. For this symmetric pulse on a symmetric slice-select gradient, the RF center is the effective excitation time. The negative lobe cancels the area from that center through the end of the slice-select lobe, approximately half the total slice-select area. This is the conventional pulse in Figure 1 of Pauly et al. An asymmetric RF waveform can shift the effective center or give phase that a single rewinder only partly compensates.
-:::
-
 # Acquired data can be reconstructed by using the inv. FT {#inverse-transform .compact}
 
 $$S(t)=\int_V m(\boldsymbol{x})\,\mathrm e^{-\mathrm i2\pi\boldsymbol{k}(t)\cdot\boldsymbol{x}}\,\mathrm d\boldsymbol{x}$$
@@ -651,10 +645,6 @@ $$\longrightarrow$$
 ![](figures/lecture4-reconstruction.webp){height=380px fig-alt="Brain reconstructed by inverse FFT in Lecture 4"}
 :::
 ::::
-
-::: notes
-This is the same brain image and Fourier transform demonstration used in Lecture 4. The left panel shows the log magnitude of k-space. The inverse Fourier transform uses the complex data, including phase.
-:::
 
 # Paul Lauterbur (1973) {.compact}
 
@@ -682,19 +672,11 @@ seq = Sequence(sys)
 
 :::
 
-::: notes
-Start with the full spoke on the horizontal axis at $k_y = 0$. Sweep the angle to rotate both the readout waveform and the spoke. The excitation stays fixed. In the Koma code, $\theta$ is in radians.
-:::
-
 # Instead of multiple phase enc., we use multiple spokes {#multiple-spokes .compact}
 
 ```{julia}
 radial_time_plot()
 ```
-
-::: notes
-Each TR acquires one rotated spoke. The k-space panel retains the spokes from completed TRs.
-:::
 
 # How many spokes do we need? {#how-many-spokes}
 
@@ -747,10 +729,6 @@ $$\boxed{N_{\mathrm{sp}}\geq\frac{\pi N}{2}}$$
 :::
 ::::
 
-::: notes
-The diagram marks every fifth ADC sample along each spoke and uses that same spacing for the illustrative Cartesian grid. Compare this spacing with the largest gap between spokes at the edge. The estimate assumes uniformly spaced full spokes with $N$ samples per spoke.
-:::
-
 # Projection-slice theorem: One spoke gives one projection {#projection-slice .compact}
 
 ::: {.projection-equation}
@@ -802,10 +780,6 @@ bios_plot([
         ticklen=6, font=attr(color=BIOS_COLORS.ink, size=17))])
 ```
 
-::: notes
-At 0°, the mask selects the horizontal spoke. Multiplication by the mask becomes convolution with $\delta(x)1(y)$ after the inverse FT. In the convolution, $\delta(x)$ holds $x$ fixed and $1(y)$ sums along $y$, giving $p_{\theta=0}(x)=\int m(x,y')\,\mathrm{d}y'$ repeated across $y$. Each circle represents a cross-section of one of Lauterbur’s water tubes. The arrows show the direction of integration as the spoke rotates. The two peaks move closer at 45° and overlap at 90°.
-:::
-
 # If we take the projections, smear them in 2D and add them {#backprojection .compact}
 
 ```{julia}
@@ -819,10 +793,6 @@ bios_plot([
     xaxis=attr(visible=false), yaxis=attr(visible=false, scaleanchor="x"),
     sliders=[bios_slider(bp_steps, "Number of views: "; x=0.06, len=0.88, y=-0.12, pad_t=10)])
 ```
-
-::: notes
-Spread each projection value back along its integration line. Start with 0°, 45°, and 90°. Increase the count and look for the halos around the two tubes.
-:::
 
 # Filtered backprojection {#filtered-backprojection}
 
@@ -851,10 +821,6 @@ $$S_{\mathrm{filtered}}(k_r,\theta)
 = \underbrace{|k_r|}_{\text{Ram–Lak ramp}}\,S(k_r\cos\theta,\;k_r\sin\theta)$$
 :::
 
-::: notes
-Apply the Ram–Lak ramp $|k_r|$ to each spoke before the 1D inverse Fourier transform. The ramp accounts for the larger k-space area represented by samples farther from the center.
-:::
-
 # Spiral acquisitions can be used for SNR efficiency {#spiral-acquisition .compact}
 
 :::: {.figure-row}
@@ -881,10 +847,6 @@ spiral_kspace_plot(sp; show_guides=true, height=440)
 [Gary H. Glover, *Simple analytic spiral K-space algorithm* (1999)](https://pubmed.ncbi.nlm.nih.gov/10440968/)
 :::
 
-::: notes
-The waveform starts with the same slice-selective excitation as the radial example. The in-plane trajectory shows one shot of a four-interleaf spiral designed for a 300 mm acquisition FOV and 2.5 mm resolution.
-:::
-
 # How do we reconstruct from this arbitrary k-space trajectory? {#spiral-image .compact}
 
 :::: {.figure-row .fourier-panels .middle}
@@ -909,10 +871,6 @@ bios_plot([
 ```
 :::
 ::::
-
-::: notes
-The trajectory shows one shot. The image uses all four interleaves and the original 240 mm, 96 × 96 grid.
-:::
 
 # Density compensation function (DCF) {#density-compensation .compact}
 
@@ -943,10 +901,6 @@ $$\omega_j \approx \text{k-space area per sample}$$
 :::
 ::::
 
-::: notes
-The diagram is a schematic variable-density spiral. Equal weights would give the densely sampled patch more influence simply because it contains more samples. Using the patch average, the inner samples each represent about $A/5$, while the outer sample represents $A$. The inverse Fourier integral is approximated by $\sum_j \omega_j S_j e^{i2\pi\boldsymbol{k}_j\cdot\boldsymbol{x}}$, so the weights approximate the area elements of that integral.
-:::
-
 # Estimating the DCF with a Voronoi diagram {#voronoi-density-compensation .compact}
 
 :::: {.figure-row .middle .dcf-figure}
@@ -970,10 +924,6 @@ voronoi_weights_plot(spiral_dens; height=420)
 Guard samples · [Tanase and Boada, *Voronoi Based Sampling Density Correction* (ISMRM 2006, abstract 2950)](https://archive.ismrm.org/2006/2950.html)
 :::
 
-::: notes
-$V_j$ is the Voronoi cell associated with $\boldsymbol{k}_j$. The diagram uses the same sample coordinates as the previous slide. Interior edges lie on perpendicular bisectors between samples. The purple cells touch the chosen disk cutoff, so their areas depend on where that cutoff is placed. The dashed curve shows a second estimate obtained by extrapolating the spiral one turn with guard samples. Those extra sites define cell boundaries. Only acquired samples receive weights for reconstruction. This spiral visits each acquired location once, so the denominator is one for every sample.
-:::
-
 # Estimating the DCF for radial sampling {#radial-density-compensation .compact}
 
 :::: {.figure-row .middle .dcf-figure}
@@ -991,10 +941,6 @@ voronoi_weights_plot(radial_dens; sample_count=radial_dens.sample_count, height=
 ```
 :::
 ::::
-
-::: notes
-The schematic uses eight full spokes with 21 samples each. The graph shows the first spoke from one end through the origin to the other. The dashed Ram–Lak ramp is $|k_r|\,\Delta k_r\,\Delta\theta$, with $\Delta k_r=20\,\mathrm{m}^{-1}$ and $\Delta\theta=\pi/8$. These factors put the ramp on the same area scale as the Voronoi weights. The ideal ramp is zero at the origin. Each of the eight center samples gets one eighth of the finite Voronoi cell's area. The purple endpoint cells are cut off by the disk. With samples at 180 and 200 $\mathrm{m}^{-1}$, the last cell begins near 190 and ends at the cutoff, leaving roughly half of a full 20 $\mathrm{m}^{-1}$ radial bin.
-:::
 
 # Nonuniform Fourier transform and gridding {#nonuniform-fourier-transform-and-gridding .compact}
 
@@ -1037,10 +983,6 @@ $$\hat{m}(\boldsymbol{x})=\frac{\mathcal{F}^{-1}\{S_g\}(\boldsymbol{x})}{\mathca
 :::
 ::::
 
-::: notes
-The example uses the same axial brain phantom as the aliasing comparison. The first two panels show one interleaf before and after gridding. Zero is black and larger log magnitudes are brighter. Magnify one sample and describe how its value is added to the nearby grid points with the Kaiser–Bessel kernel. Combine the grids from all four interleaves for the inverse FFT, divide out the kernel response in image space, and crop the oversampled image. The adjoint NUFFT applies this kind of off-grid Fourier operation efficiently.
-:::
-
 # What do aliasing artifacts look like? {#sampling-psf .compact}
 
 ```{=html}
@@ -1060,10 +1002,6 @@ The example uses the same axial brain phantom as the aliasing comparison. The fi
 </div>
 <div id="sampling-acceleration-control" class="slide-control half-slider show-steps"></div>
 ```
-
-::: notes
-The reference is the proton density of KomaMRI's axial brain phantom. All panels use a 240 mm FOV and 2.5 mm pixels. The ideal single-coil, on-resonance model isolates undersampling. For all three trajectories, reconstruct with the adjoint NUFFT using density weights, 2× oversampled Kaiser–Bessel gridding, an inverse FFT, and deapodization. The PSF is the reconstruction of a point at the origin. Each PSF is normalized to its own peak and displayed on a linear scale that clips at 5%. The reconstructions share one grayscale window. At acceleration R, keep every Rth phase-encode line, spoke, or interleaf from its 1× trajectory.
-:::
 
 # What does off-resonance look like? {#off-resonance .compact}
 
@@ -1094,14 +1032,6 @@ The reference is the proton density of KomaMRI's axial brain phantom. All panels
 [Time-segmented off-resonance correction · Noll et al. (1991)](https://doi.org/10.1109/42.108599)
 :::
 
-::: notes
-The synthetic map shows the frequency offset $\Delta f$ relative to the receiver frequency. The slider scales its peak absolute offset. The ADC timing of each 1× trajectory is stretched to a 6 ms readout while retaining the original sample coordinates. The forward model multiplies the phantom by $\exp(-\mathrm{i}2\pi\Delta f\,t)$ at each ADC sample. Time is relative to the center sample for Cartesian and radial readouts and the initial sample for the center-out spiral. The reconstruction assumes on-resonance encoding and uses the same weights, gridding, and image window across slider settings.
-
-Each PSF uses a single pixel at the image center with its frequency offset set directly by the slider. The PSFs use a fixed linear display range from 0 to 25% of the on-resonance peak.
-
-[Noll et al., *A homogeneity correction method for magnetic resonance imaging with time-varying gradients* (1991)](https://doi.org/10.1109/42.108599)
-:::
-
 # What do gradient delays look like? {#gradient-delay .compact}
 
 ```{=html}
@@ -1125,16 +1055,6 @@ Each PSF uses a single pixel at the image center with its frequency offset set d
 
 ::: {.slide-reference}
 [Gradient-delay and trajectory correction · Brodsky et al. (2009), Fig. 4](https://pmc.ncbi.nlm.nih.gov/articles/PMC2857383/)
-:::
-
-::: notes
-Use the 1× trajectories and their native readout timings from the aliasing comparison. The top row shows representative readouts near the center of k-space. Gray circles mark the nominal samples and the blue dots mark the delayed samples. Both in-plane gradients are delayed by the same amount relative to the ADC, giving acquisition coordinates $\boldsymbol{k}(t-\tau)$. Reconstruct using the nominal coordinates, density weights, and image window. In the flat part of a Cartesian readout, the shift in $k_x$ mainly adds an image phase ramp. With a common delay, radial samples slide along each spoke and spiral samples move earlier along each interleaf. Differential delays can also shift radial spokes perpendicular to their readout direction.
-
-The slider spans 0–4 µs. At this demo's spiral dwell of about 2.5 µs, a 4 µs delay spans about 1.6 ADC dwell intervals. Brodsky et al. measured timing advances of 5.6–7.1 µs, and a 3 T spiral spectroscopy study measured 8 µs on both in-plane axes. The reconstructions share a fixed linear grayscale window from 0 to 1.8. Brightening can occur when strong low-frequency samples are gridded at their nominal coordinates with the nominal density weights.
-
-[Brodsky et al., *Characterizing and Correcting Gradient Errors in Non-Cartesian Imaging* (2009)](https://pmc.ncbi.nlm.nih.gov/articles/PMC2857383/) · [3 T spiral study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4010560/)
-
-[Rosenzweig et al., *Simple Auto-Calibrated Gradient Delay Estimation From Few Spokes Using Radial Intersections (RING)* (2019)](https://doi.org/10.1002/mrm.27506)
 :::
 
 # Open-source MRI reconstruction {#open-source-mri-reconstruction .center}
@@ -1252,10 +1172,6 @@ The slider spans 0–4 µs. At this demo's spiral dwell of about 2.5 µs, a 4 µ
 :::
 ::::
 
-::: notes
-Point out where the custom container runs and how scanner protocol parameters are passed to it.
-:::
-
 # Radial OpenRecon container will reconstruct your data {#radial-open-recon-container-reconstructs-your-data .compact}
 
 :::::: {.figure-row .middle .open-recon-demo}
@@ -1297,11 +1213,6 @@ coil_images = BartIO.bart(
 :::
 ::::::
 
-::: notes
-The course container pairs the radial sequence with its ADC coordinates. The figure shows the reconstructed resolution phantom.
-The [0.1.3 release](https://github.com/mcgrathcm/OpenReconContainers/releases/tag/openrecon-bios214radial-v0.1.3) provides the scanner ZIP and the Docker image.
-:::
-
 # You will test in simulation, then on the scanner {#test-in-simulation-then-on-the-scanner .compact}
 
 :::: {.figure-row .middle .open-recon-demo}
@@ -1329,10 +1240,6 @@ image = OpenReconClient.recon(raw)
 ![](figures/axial-brain-openrecon.webp){height=405px fig-alt="Axial brain phantom reconstructed with OpenRecon 0.1.3"}
 :::
 ::::
-
-::: notes
-Use the course [OpenReconClient.jl](https://github.com/cncastillo/bios-214/blob/cb51655faac038a3652102c34f57cb50c8311587/openrecon/OpenReconClient.jl) with the release’s `radial_bssfp.seq`. Inside Docker, KomaMRI simulated the on-resonance axial BrainWeb phantom using the bundled radial bSSFP sequence (TR 3.66 ms, TE 1.83 ms, 202 spokes, 256 samples per spoke). The OpenRecon 0.1.3 container reconstructed a 128 × 128 image over a 256 × 256 mm field of view.
-:::
 
 # Pulse sequence design {#pulse-sequence-workflow}
 

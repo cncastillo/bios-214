@@ -151,14 +151,6 @@ $$
 Operator splitting: [Graf et al., *J Magn Reson* (2021)](https://doi.org/10.1016/j.jmr.2021.107011) · Diagram: [Castillo-Passi et al., *Magn Reson Med* (2023), Fig. 2](https://doi.org/10.1002/mrm.29635)
 :::
 
-::: {.notes}
-The blue term describes rotation; the red terms describe transverse relaxation and longitudinal recovery. Operator splitting applies these effects in separate steps.
-
-The T2 term reduces transverse magnetization toward zero. The T1 term reduces the deviation Mz - M0 toward zero, so Mz can increase or decrease toward equilibrium. The opposite deviation M0 - Mz also decays; replacing Mz - M0 by M0 - Mz in the magnetization equation requires changing the sign of that term.
-
-Use bold vectors, bold serif matrices, and upright differentials consistently throughout the lecture.
-:::
-
 # In this lecture, we will focus on step one
 
 ::: {.columns .v-center}
@@ -176,10 +168,6 @@ $\boldsymbol{B}$: Effective magnetic field
 ::: {.column width="48%"}
 ![](figures/bloch-rotation.png){height=440px fig-align="center" fig-alt="The rotation step is highlighted in blue while the relaxation step is faded out"}
 :::
-:::
-
-::: {.notes}
-Diagram: adapted from [Castillo-Passi et al., *Magn Reson Med* (2023), Fig. 2](https://doi.org/10.1002/mrm.29635)
 :::
 
 # Let’s step back from the math for a moment {.center .transition-slide}
@@ -208,10 +196,6 @@ Tiny radio
 :::
 :::
 
-::: {.notes}
-The illustration uses angular frequency omega and the gyromagnetic ratio in rad/s/T, consistent with the equations elsewhere in the lecture.
-:::
-
 # The scanner is able to control the magnetic fields
 
 ```{=html}
@@ -219,10 +203,6 @@ The illustration uses angular frequency omega and the gyromagnetic ratio in rad/
   <div class="field-plot" role="img" aria-label="Three-dimensional magnetic fields at spin positions in the x-z plane; the RF field rotates around z"></div>
 </div>
 ```
-
-::: {.notes}
-The green contribution is longitudinal and depends on position. The purple RF field rotates in the transverse plane. Blue is their vector sum. The common B0 field is omitted from the arrow lengths to make the much smaller controllable fields visible; this is a schematic, not a field-strength comparison with B0. Grid coordinates span −3 to +3 mm in x and z.
-:::
 
 # Seeing everything rotating is not very useful {.center .transition-slide}
 
@@ -250,10 +230,6 @@ The green contribution is longitudinal and depends on position. The purple RF fi
   <div class="field-plot" role="img" aria-label="Three-dimensional effective fields in the RF rotating frame at spin positions in the x-z plane"></div>
 </div>
 ```
-
-::: {.notes}
-For an RF pulse with constant phase and amplitude, its transverse field is stationary in a frame rotating with it. Gradients can still vary in time, as can the RF envelope. The longitudinal effective field shown here is Gz z, with ΔB0 = ΔωRF = 0.
-:::
 
 # The rotating frame removes B₀ from the equations {#removing-the-larmor-component-gives-the-effective-field}
 
@@ -285,10 +261,6 @@ $$
 ![](figures/bloch-rotation.png){height=400px fig-alt="Magnetization rotates around the effective magnetic field"}
 :::
 
-::: {.notes}
-Diagram: adapted from [Castillo-Passi et al., *Magn Reson Med* (2023), Fig. 2](https://doi.org/10.1002/mrm.29635)
-:::
-
 # Every spin is tuned to the same Larmor frequency
 
 ::: {.columns .v-center .radio-columns}
@@ -317,10 +289,6 @@ What is the best waveform for $\textcolor{#9b58cf}{B_1}$?
 :::
 
 :::
-:::
-
-::: {.notes}
-This simplified example neglects chemical shift and B0 inhomogeneity. Gamma in the slide equations is the angular gyromagnetic ratio, in rad s−1 T−1. KomaMRI's γ constant is in Hz/T.
 :::
 
 # Block pulses are used for non-selective excitation {#non-selective-excitation}
@@ -423,10 +391,6 @@ offset_profile_plot(1e3 .* profile_positions, profile_offsets,
 $$\textcolor{#2a7fb8}{\boldsymbol{B}(t)}=\left[\textcolor{#9b58cf}{B_{1x}(t)},\;\textcolor{#9b58cf}{B_{1y}(t)},\;0\right]^{\mathsf{T}}$$
 :::
 
-::: {.notes}
-Compare Δt_rf = 2 μs and 100 μs with freq_in_phase=true. Moving the slice increases the RF modulation frequency in the on-resonance rotating frame. Sampling that oscillation too coarsely introduces numerical error. For a constant frequency offset, phi(t) = phi_0 - Delta omega_RF t. The fine curve is a finer discretization, not an analytic ground truth. Relaxation and B0 inhomogeneity are omitted here.
-:::
-
 # Let’s use the rotating frame defined by the RF frequency
 
 ::: {.columns .v-center .rf-frame-columns}
@@ -456,10 +420,6 @@ $$\boldsymbol{M}(t)=R_z\!\left(-\psi(t)\right)\boldsymbol{M}^{\mathrm{RF}}(t)$$
 :::
 :::
 
-::: {.notes}
-M is the magnetization in the Larmor frame with axes x-prime and y-prime, and M^RF is its coordinates in the RF frame with axes x-double-prime and y-double-prime. Define psi(t) as the integral from 0 to t of Delta omega_RF(tau) d tau, with the frames coinciding at t = 0. The RF axes rotate by -psi relative to the Larmor axes, so the magnetization angle in the RF frame is its Larmor-frame angle plus psi. With standard right-handed Rz, M^RF = Rz(psi) M, or M = Rz(-psi) M^RF. The extra longitudinal effective field is -psi-dot/gamma = -Delta omega_RF/gamma. The diagram's positive psi arc runs from x-double-prime to x-prime. This slide's psi is the negative of Koma's internal seq.psi, apart from the choice of phase reference.
-:::
-
 # Using RF’s `Δf` in Koma <u>frequency modulates</u> the effective field {#using-df-in-koma-modulates-the-effective-field}
 
 ```{julia}
@@ -478,10 +438,6 @@ $$
 \textcolor{#d87926}{\Delta\omega_{\mathrm{RF}}/\gamma}
 \right]^{\mathsf{T}}
 $$
-:::
-
-::: {.notes}
-Use the same windowed sinc pulse as the previous profile, but set freq_in_phase=false. The RF frequency offset stays in the longitudinal effective field instead of being sampled as a rapidly varying RF phase. This example uses a constant frequency offset: Delta omega_RF = 2 pi df, with df in Hz and gamma in rad/s/T. Compare the 2 microsecond and 100 microsecond profiles at the same slice offset.
 :::
 
 # That’s a lot of maths just to excite an image slice! {#thats-a-lot-of-detail-just-to-excite-an-image-slice}
@@ -563,12 +519,6 @@ Plot([
 [Pauly, Nishimura, and Macovski, *J Magn Reson* (1989)](https://doi.org/10.1016/0022-2364(89)90265-5)
 :::
 
-::: {.notes}
-The slide equations use gamma in rad/s/T, consistent with the earlier Bloch equations; excitation k-space is in cycles/m. The Julia code uses KomaMRI's gamma constant in Hz/T, so its corresponding prefactor is 2πγ and its k-space factor is γ. The approximation holds Mz at M0. Both curves use the same sinc pulse with Hamming apodization of 0.46; only its amplitude changes with the requested flip angle. The full curves are KomaMRI CPU Bloch simulations without relaxation. The small-tip curves are independent trapezoidal integrals of the emitted RF and gradient waveforms. At large angles the linear prediction can exceed M0, exposing the approximation's limitation.
-
-[Pauly, Nishimura, and Macovski, A k-space analysis of small-tip-angle excitation (1989)](https://doi.org/10.1016/0022-2364(89)90265-5)
-:::
-
 # Pencil-beam nav. can be designed using STA {#pencil-beam-navigators-can-be-designed-with-the-small-tip-approximation}
 
 ```{julia}
@@ -634,10 +584,6 @@ clean_seq_plot(pencil_seq; height=285, width=600, margin=attr(l=55, r=10, t=30, 
 [MRISequenceBuildingBlocks — `build_pencil_beam`](https://github.com/JuliaHealth/MRISequenceBuildingBlocks.jl/blob/main/src/excitation.jl)
 :::
 
-::: {.notes}
-The left image is the target disk with transverse magnetization sin(10 degrees). The center image is the magnitude of its analytic spectrum over the sampled k-space support, with the actual excitation k-space trajectory overlaid in red. The right image is the KomaMRI Bloch simulation of the 10-degree pulse; target and simulation share the same grayscale limits. Hamming apodization of 0.46 is applied in build_pencil_beam to reduce ringing. The constructor applies trajectory density compensation to the RF waveform. The disk diameter is 40 mm. The simulation neglects relaxation and off-resonance.
-:::
-
 # How can we solve this ODE accurately?
 
 ::: {.columns .ode-columns}
@@ -684,12 +630,6 @@ Plot(conv_traces, bios_layout(; height=480, width=835, font_size=22,
 
 ::: {.bloch-reference}
 Float64 · [KomaMRI documentation: Magnus methods](https://juliahealth.org/KomaMRI.jl/stable/explanation/gen-8-magnus-methods)
-:::
-
-::: {.notes}
-Compare the curves at the same simulation time step: the higher-order methods have lower error in this example. The plot uses the Float64 results from the documentation, for methods of orders 1, 2, 4, and 6. Higher-order methods do more work within each step. Mention Runge–Kutta methods such as RK4 as another option, without a derivation.
-The default API is Bloch(), whose first-order RF rotation matches BlochMagnus1; the default label refers to this excitation integration method.
-Source data: KomaMRI documentation, https://juliahealth.org/KomaMRI.jl/stable/explanation/gen-8-magnus-methods
 :::
 
 # Questions? {.center .transition-slide}

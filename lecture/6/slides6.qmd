@@ -840,33 +840,17 @@ spin_echo_plot
 
 <div id="voxel-simulation"></div>
 
-::: {.notes}
-The histories are native KomaMRI simulation callback states for every tissue class and each flip angle from 3° through 40°. Magnetization is normalized to M₀ = 1. The 100-pulse train uses the actual 1 ms RF waveform and 5 ms TR. Clicking the brain selects the tissue history; the browser displays cached native states without solving the Bloch equations.
-:::
-
 # K-space weighting: Cartesian linear {#sequence-image-effects .lesson-slide}
 
 <div id="cartesian-linear-plot" class="lesson-plot"></div>
-
-::: {.notes}
-Native KomaMRI bSSFP simulation using the Activity 5 excitation, readout sampling and hardware limits. Cartesian imaging has 128 phase-encode lines, 256 readout samples at 2 µs, a 256 mm FOV and a 128 × 128 reconstruction after removing readout oversampling. The common comparison TRs are 3.28 and 6.56 ms, TE = TR/2, with 35° excitation and 0/π RF phase cycling. All phantom spins have Δω = 0, including fat; density and relaxation remain heterogeneous. This isolates transient weighting from off-resonance distortion. Dummy shots use the same full 35° excitation and 0/π phase cycling as the acquired shots, with ADC disabled. There is no flip-angle ramp in these three examples. Dummy-shot counts 0, 10, 20, 30, 40 and 50 are independently simulated. Left: on-resonance unit-density GM voxel echo envelope sampled natively at every RF-shot TE; all RF echoes are displayed, with acquisition in blue. Every acquired shot is retained in the k-space data and reconstruction. Center: the actual acquired complex data's log magnitude, arranged by physical k-space position. Right: the reconstruction. Image normalization follows the lab display convention. No acquired data are replaced by a modeled weighting curve.
-:::
 
 # K-space weighting: Cartesian center-out {#cartesian-center-out .lesson-slide}
 
 <div id="cartesian-center-out-plot" class="lesson-plot"></div>
 
-::: {.notes}
-The same on-resonance sequence, object, TR/TE, reconstruction and display settings as the preceding linear Cartesian example; only the native Cartesian view order changes to 0, −1, +1, −2, +2, … . The earliest transient echoes now weight the center of k-space.
-:::
-
 # K-space weighting: Radial {#radial-image-effects .lesson-slide}
 
 <div id="radial-brain-plot" class="lesson-plot"></div>
-
-::: {.notes}
-The Activity 5 native radial bSSFP sequence with the same all-spins-on-resonance phantom, padded to the same 3.28/6.56 ms TRs as the Cartesian examples, TE = TR/2. All 51,712 actual ADC coordinates and magnitudes are displayed (256 samples × 202 spokes). The reconstruction uses the lab OpenRecon pipeline at 128 × 128 over 256 mm. The left envelope is the same physical unit-density on-resonance GM probe, simulated with the actual RF/timing; the center and image come from the full brain acquisition. The three examples share a five-decade logarithmic k-space display range. Cached display values are quantized only after simulation; complete native recomputation functions remain in this source.
-:::
 
 # bSSFP steady-state slice profile {#steady-profile .lesson-slide}
 
@@ -893,16 +877,6 @@ bios_plot([
 
 ::: {.slide-note}
 [Lu et al. (ISMRM 2016), Fig. 5](https://cds.ismrm.org/protected/16MProceedings/PDFfiles/3201.html) · [Staehle et al. (MRM 2008)](https://doi.org/10.1002/mrm.21557)
-:::
-
-::: {.notes}
-This native KomaMRI Bloch simulation illustrates the distortion mechanism shown directly in Lu, Speier & Chang (ISMRM 2016), Figure 5. It is not a reproduction of a published figure. Staehle et al. (2008) analyzes and measures bSSFP slice-profile changes; Sung et al. (2010) is retained below only as a parameter source, not as evidence of this distortion. The RF pulse is a 0.8 ms Hann-windowed sinc, TBP 2, 70° nominal flip angle, 6 mm nominal slice thickness, with 0/π phase cycling. Slice-select Gz and its two rephasers have exactly zero total area in every 5 ms TR. Profiles are recorded at TE = TR/2 = 2.5 ms using ADC events. Spins are stationary and on resonance, with myocardial T1/T2 = 1115/41 ms. Each displayed profile is normalized to its own peak to isolate the change in shape.
-
-Sung et al., MAGMA 23:85–91 (2010), DOI 10.1007/s10334-010-0202-2, supports typical cardiac TBP 1.5–2 and the myocardial relaxation values used here: https://usc-mrel.github.io/Journal/2010/Sung_2010_MAGMA.pdf.
-
-Lu, Speier & Chang, ISMRM 2016, abstract 3201, Figure 5 shows pronounced bSSFP steady-state slice-profile distortion using a 70° Hann-filtered sinc at TBP 1.6: https://cds.ismrm.org/protected/16MProceedings/PDFfiles/3201.html.
-
-Staehle et al., MRM 59:1197–1202 (2008), DOI 10.1002/mrm.21557, documents measured and simulated bSSFP slice-profile changes and off-resonance-dependent broadening. The present example keeps off resonance at zero to isolate the effect of repeated excitation and relaxation.
 :::
 
 # bSSFP catalysis {#catalysis .lesson-slide}
@@ -950,10 +924,6 @@ bios_plot(cat_traces; height=600, margin=attr(l=85, r=25, t=45, b=15),
         y=1.07, text=c.name, showarrow=false, font=attr(size=19)) for (i, c) in enumerate(catalysis_data.cases)],
     cat_axes...)
 ```
-
-::: {.notes}
-Native KomaMRI Cartesian linear bSSFP images with the same 40° excitation, TR = 5 ms, TE = 2.5 ms, RF pulse, on-resonance brain phantom, sampling and reconstruction. Compare no preparation, an opposite-phase α/2 pulse whose center precedes the first readout RF center by TR/2, and a 14-pulse linear flip-angle ramp. Each image is displayed independently from zero (black) to its own 95th magnitude percentile (white). Echo envelopes use a unit-density GM voxel with the same RF/timing. RF stems show the actual signed flip angles, and the image columns align with the preparation columns above.
-:::
 
 # Cardiac bSSFP MRA signal dynamics {#cardiac-bssfp .lesson-slide}
 
@@ -1007,14 +977,6 @@ bios_plot([
     sliders=[bios_slider(design_steps, "Flip angle: "; suffix="°", active=init_idx - 1, y=-0.25)])
 ```
 
-::: {.notes}
-The curves reproduce the flip-angle optimization in the KomaMRI low-field CMRA tutorial: 50 ms T₂ preparation, fat saturation, six ramp pulses, four heartbeats, and twenty acquired echoes per heartbeat. Heart rates are 55, 65, 75 and 85 bpm, matching the documented protocol. For each tissue, the signal is the mean magnitude of the coherent isochromat average over the twenty acquired echoes of the final heartbeat. Readout flip angle is sampled from 20° to 180° in 10° steps. The mean signals and mean absolute blood–myocardium signal difference are taken across the four heart rates; native Plotly error bars show the unbiased standard deviation across heart rates.
-
-For a fixed noise level, voxel size, readout bandwidth, and acquisition/reconstruction, SNR is proportional to signal magnitude. The left panel uses this fixed-noise assumption and divides BOTH tissue signals by the global maximum blood signal. It shows relative SNR normalized to the peak blood SNR; it is not an absolute SNR estimate. The right panel shows the magnitude of the difference between the original blood and myocardial signals on their common magnetization scale. No noise variance or arbitrary SNR multiplier is supplied.
-
-Solid dots identify the maxima of the sampled curves; open circles and the vertical guides identify the selected flip angle. The maxima over this 10° grid are 110° for blood signal, 80° for myocardial signal, and 130° for their signal separation.
-:::
-
 # OK, let’s assume steady state now {#assume-steady-state .center}
 
 # Richard R. Ernst {#ernst-story .smaller}
@@ -1042,14 +1004,6 @@ Solid dots identify the maxima of the sampled curves; open circles and the verti
 [Ernst & Anderson, “Application of Fourier Transform Spectroscopy to Magnetic Resonance,” *Rev. Sci. Instrum.* (1966)](https://doi.org/10.1063/1.1719961)
 :::
 
-::: {.notes}
-Ernst and Anderson (1966), *Application of Fourier Transform Spectroscopy to Magnetic Resonance*: https://doi.org/10.1063/1.1719961.
-
-The 1966 paper introduced the optimum excitation angle. See also Andrew A. Maudsley, *In Memory of Richard Ernst*, ISMRM 2022: https://cds.ismrm.org/protected/22MProceedings/PDFfiles/E8614.html.
-
-The Nobel Prize recognized high-resolution NMR methodology; it was not awarded specifically for the Ernst angle. Award and portrait source: Lindau Nobel Laureate Meetings, https://mediatheque.lindau-nobel.org/laureates/ernst.
-:::
-
 # Ernst angle: Maximizing signal {#ernst-angle .lesson-slide}
 
 ::: {.lesson-equation}
@@ -1057,10 +1011,6 @@ $\alpha_E=\cos^{-1}(e^{-TR/T_1})$ = <span id="ernst-result"></span>
 :::
 
 <div id="ernst-angle-plot" class="lesson-plot"></div>
-
-::: {.notes}
-Ideal spoiled GRE: no residual transverse magnetization before the next excitation. Signal shown at TE = 0.
-:::
 
 # Maximum signal does not necessarily maximize tissue contrast {#tissue-contrast .lesson-slide}
 
@@ -1107,10 +1057,6 @@ bios_plot([
         text="Sequence", showarrow=false, font=attr(size=20))])
 ```
 
-::: {.notes}
-Contrast = absolute signal difference · GRE: analytical model, TE 5 ms · CMRA: KomaMRI, 50 ms T₂ preparation and last-heartbeat acquisition average
-:::
-
 # TE and TR change image contrast {#timing-contrast .lesson-slide}
 
 ::: {#timing-eq-se .lesson-equation}
@@ -1122,10 +1068,6 @@ $S = \rho\,\dfrac{\sin\alpha\left(1 - e^{-\mathrm{TR}/T_1}\right)}{1 - \cos\alph
 :::
 
 <div id="timing-contrast-plot" class="lesson-plot"></div>
-
-::: {.notes}
-Analytical tissue-weighted brain phantom · spin echo: T₂ decay · spoiled GRE: T₂* decay · fixed display scale within each model
-:::
 
 # Scanner laboratory: Test your radial bSSFP sequence {#scanner-laboratory}
 

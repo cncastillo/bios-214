@@ -576,10 +576,6 @@ Plot([
         yanchor="top", showarrow=false, font=attr(size=17, color=BIOS_COLORS.gray))]); config=bios_config())
 ```
 
-::: {.notes}
-Both experiments use the same spatial and off-resonance distributions, T1, T2, 1 ms RF pulses, and TE of 30 ms. Equal same-polarity gradient areas around the 180° pulse refocus the spatial phase in SE; opposite gradient areas refocus it in GE. The spin echo also refocuses static off-resonance. Time is zero at the end of excitation. Both exponential references start at the same post-excitation net signal, with 1/T2* = 1/T2 + 50 s⁻¹.
-:::
-
 # Brownian motion (1827)
 
 Robert Brown was the first to describe the jitter of pollen particles immersed in water

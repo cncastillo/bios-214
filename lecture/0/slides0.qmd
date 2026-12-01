@@ -59,12 +59,6 @@ Course website
 :::
 :::
 
-::: {.notes}
-Course website: https://cncastillo.github.io/teaching/bios-214/
-Illustration supplied in the source Google Slides deck.
-Content and layout: first seven slides of https://docs.google.com/presentation/d/1CmxFTfhxNXH9JF6ht3hYEcbAJD-eaCRYvIQiXDOJZ4Y/edit
-:::
-
 # Teaching team {.smaller}
 
 ::: {.columns style="text-align: center;"}
@@ -104,10 +98,6 @@ Radiology \
 Stanford University
 :::
 :::
-:::
-
-::: {.notes}
-Portraits supplied in the source Google Slides deck.
 :::
 
 # AI writes code, you must understand and validate results {.smaller}
@@ -164,11 +154,6 @@ Portraits supplied in the source Google Slides deck.
 :::
 :::
 
-::: {.notes}
-The prompt history is stored in the notebook’s #> TOML metadata. Pluto’s HTML export includes the notebook source and a snapshot of the rendered prompt history.
-https://plutojl.org/en/docs/export-html/
-:::
-
 # You need 45 of 54 points to pass
 
 <br>
@@ -213,6 +198,3 @@ https://plutojl.org/en/docs/export-html/
 :::
 :::
 
-::: {.notes}
-Organization logos supplied in the source Google Slides deck.
-:::

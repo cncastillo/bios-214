@@ -26,8 +26,9 @@ include-in-header:
     .reveal #vendor-names th { background: #f3f6f8; font-weight: 700; }
     .reveal .transition-slide h1, .reveal #questions h1 { margin: 0; }
     .reveal .takeaway { font-size: 24px; line-height: 1.3; margin: 4px 0 2px; text-align: center; }
-    .reveal .three-way-eqs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 16px; margin: 0; text-align: center; font-size: 16.5px; line-height: 1.25; color: #2b343b; align-items: center; }
-    .reveal .three-way-pc { align-self: start; justify-self: center; font-size: 15px; line-height: 1.28; text-align: left; color: #2b343b; }
+    .reveal .three-way-eqs { display: grid; grid-template-columns: 1fr 1.18fr 1fr; gap: 18px 12px; margin: 4px 0 0; text-align: center; font-size: 16px; line-height: 1.25; color: #2b343b; align-items: center; }
+    .reveal .three-way-eqs > div:nth-child(-n+3) { white-space: nowrap; }
+    .reveal .three-way-pc { align-self: start; justify-self: center; font-size: 18px; line-height: 1.38; text-align: left; color: #2b343b; }
     .reveal .three-way-pc .pro { color: #238b59; font-weight: 700; margin-right: 4px; }
     .reveal .three-way-pc .con { color: #db4654; font-weight: 700; margin-right: 4px; }
     .reveal .flash-bullets { font-size: 26px; line-height: 1.45; }
@@ -1211,10 +1212,6 @@ bios_plot([
 [Ernst & Anderson, *Rev. Sci. Instrum.* (1966)](https://doi.org/10.1063/1.1719961)
 :::
 
-::: {.notes}
-Recall two key tools from Lecture 6: dummy/ramp shots settling bSSFP transients (and the radial bSSFP sequence scanned on Friday), and the Ernst angle for ideal spoiled gradient echo. Today we remove both idealizations: off-resonance in bSSFP and how sequences physically achieve—or fail to achieve—transverse spoiling.
-:::
-
 # Shorter TR means faster scans {#acquisition-time .lesson-slide}
 
 ::: {.lesson-equation}
@@ -1249,17 +1246,9 @@ bios_plot(scan_p.data; height=385, font_size=19, template=scan_p.layout.template
 **Is there any problem just making the TR shorter?**
 :::
 
-::: {.notes}
-Generalizes Lecture 4's Cartesian scan-time relation $T_{\mathrm{scan}} = \mathrm{TR} \times N_y$ to any repeated-shot trajectory. Magnetization preparation, dummy shots, and cardiac triggering add overhead beyond $N_{\mathrm{shots}}\mathrm{TR}$; Lecture 8 covers reducing $N_{\mathrm{shots}}$ via acceleration.
-:::
-
 # What happens when $\mathrm{TR} \lesssim T_2$? {#tr-history .lesson-slide}
 
 <div id="tr-history-plot" class="lesson-plot"></div>
-
-::: {.notes}
-Drag TR from 250 ms down to 5 ms. Red diamonds mark transverse magnetization immediately before the next RF pulse ($t = n\,\mathrm{TR}^-$). When $\mathrm{TR} \gg T_2$, each RF pulse sees fresh $M_{xy} \approx 0$. When $\mathrm{TR} \lesssim T_2$, every RF pulse acts on transverse magnetization left over from earlier excitations.
-:::
 
 # Spin history can affect acquired signal {#stimulated-echo .lesson-slide}
 
@@ -1267,10 +1256,6 @@ Drag TR from 250 ms down to 5 ms. Red diamonds mark transverse magnetization imm
 
 ::: {.slide-note}
 [Hahn, *Phys. Rev.* (1950)](https://doi.org/10.1103/PhysRev.80.580) · STEAM: [Frahm et al., *J. Magn. Reson.* (1985)](https://doi.org/10.1016/0022-2364%2885%2990033-2) · EPG: [Hennig (1988)](https://doi.org/10.1016/0022-2364%2888%2990128-X); [Weigel, *JMRI* (2015)](https://doi.org/10.1002/jmri.24619)
-:::
-
-::: {.notes}
-Use the time-aligned EPG diagram to contrast the spin echo (SE) and stimulated echo (STE) and explain how spin history affects future excitations: RF1 + $G_x(2\pi)$ winds transverse magnetization from $F_0 \to F_{+1}$. RF2 splits $F_{+1}$ into two pathways: (1) a transverse refocused pathway $F_{-1}$ (orange) that crosses $k_x = 0$ during the first $G_x$ lobe to form a spin echo (SE, decaying with $T_2$) before being crushed off-axis by the orthogonal $G_z(4\pi)$ spoiler; and (2) a stored longitudinal pathway $Z_1$ (green dashed) whose $M_z(x)$ cosine modulation is completely immune to $G_x$ and $G_z$ gradients and decays slowly with $T_1$. RF3 tips $Z_1$ back into the transverse plane as $F_{-1}$ (red), which $G_x(2\pi)$ refocuses at $k_x = 0$ as a stimulated echo (STE).
 :::
 
 # Refocus or destroy spin history? {#transition-coherence .lesson-slide}
@@ -1310,10 +1295,6 @@ ph
 After [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
 :::
 
-::: {.notes}
-After the excitation, phase encode, and readout, what we do in the shaded end-of-TR region defines the entire family of rapid gradient-echo sequences: rewind every gradient to zero net area (bSSFP), add an unbalanced spoiler gradient (gradient-spoiled gradient echo), or combine gradient spoiling with quadratic RF phase cycling (RF-spoiled gradient echo).
-:::
-
 # Herman Carr (1958) {#carr-1958 .lesson-slide}
 
 ::: {.history-subtitle}
@@ -1345,10 +1326,6 @@ bios_plot([
 [Carr, *Steady-State Free Precession in Nuclear Magnetic Resonance*, *Phys. Rev.* 112:1693 (1958)](https://doi.org/10.1103/PhysRev.112.1693)
 :::
 
-::: {.notes}
-Herman Carr (1958) demonstrated steady-state free precession in liquid-state NMR well before MRI gradients existed, plotting the periodic steady-state resonance profile as a function of magnetic-field offset $\Delta\omega\,\mathrm{TR}$ (cf. Carr 1958, Fig. 6).
-:::
-
 # bSSFP balances every gradient in each TR {#bssfp-sequence .lesson-slide}
 
 ::: {.lesson-equation}
@@ -1359,10 +1336,6 @@ $\displaystyle \int_0^{\mathrm{TR}} \boldsymbol{G}(t)\,\mathrm{d}t = \boldsymbol
 
 ::: {.slide-note}
 Oppelt et al., *Electromedica* 54:15–18 (1986) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
-:::
-
-::: {.notes}
-Connect back to Lecture 6's radial bSSFP: all three gradient axes have zero net moment between corresponding points of successive TRs, and RF phase alternates $0/\pi$. Because gradient phase cancels completely, any spin's net phase advance per TR is determined purely by off-resonance $\Delta\omega$. Note the vendor naming history: Oppelt et al. (1986) called the sequence FISP, while modern balanced versions are called TrueFISP (Siemens), FIESTA (GE), bFFE (Philips), and generically bSSFP.
 :::
 
 # What happens off resonance in bSSFP? {#bssfp-offres .lesson-slide}
@@ -1377,10 +1350,6 @@ $\theta = 2\pi\,\Delta f\,\mathrm{TR}$
 [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html)
 :::
 
-::: {.notes}
-Drag the off-resonance slider $\Delta f$ from the bright passband ($0\text{ Hz}$) toward the dark transition band ($\pm 100\text{ Hz}$, where $\theta = \pm 180^\circ$). Watch the 3D steady-state orbit collapse near the dark band while the signal phase jumps sharply by $180^\circ$. Use the Time-in-TR slider to follow the spin's within-TR motion around the closed orbit.
-:::
-
 # Mitigating bSSFP banding {#bssfp-banding .lesson-slide}
 
 ::: {.lesson-equation style="margin: 2px 0 22px;"}
@@ -1393,18 +1362,10 @@ $\Delta f_{\mathrm{null}} = \pm \dfrac{1}{2\,\mathrm{TR}} \;\;(\Delta\phi = 180^
 [Bangerter, Hargreaves et al., *MRM* (2004)](https://doi.org/10.1002/mrm.20052) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
 :::
 
-::: {.notes}
-First drag TR from 10 ms down to 4 ms: band spacing $\Delta f_{\mathrm{band}} = 1/\mathrm{TR}$ widens, pushing dark bands (at $(n + \tfrac12)/\mathrm{TR}$ for $0/\pi$ cycling) out of the brain. Then switch between `180° (0/π)` and `0°` linear RF phase cycling: the nulls shift by half a period ($1/(2\,\mathrm{TR})$). Finally select `Combined (RMS, 2× T_acq)` to fill in the dark bands at the cost of doubling scan time—a direct callback to Slide 3.
-:::
-
 # How do we actually achieve ideal spoiling? {#transition-spoiling .center .transition-slide}
 
 ::: {.lesson-equation style="font-size: 38px; margin-top: 18px;"}
 $M_{xy}^- = 0$
-:::
-
-::: {.notes}
-Return to Assumption 2 from Slide 2: last week the Ernst equation assumed zero residual transverse coherence before every RF pulse. How do rapid gradient-echo sequences actually try to achieve that?
 :::
 
 # FLASH: Haase & Frahm (1986) {#flash-1986 .lesson-slide}
@@ -1437,11 +1398,7 @@ Return to Assumption 2 from Slide 2: last week the Ernst equation assumed zero r
 [Haase, Frahm, Matthaei, Hänicke & Merboldt, *J. Magn. Reson.* 67:258–266 (1986)](https://doi.org/10.1016/0022-2364%2886%2990433-6) · Portraits: TUM / Max Planck Society
 :::
 
-::: {.notes}
-Distinguish Haase & Frahm's 1986 FLASH breakthrough (low flip angles + gradient echo + short TR) from the subsequent gradient-spoiling (Wood et al., 1987) and RF-spoiling (Crawley et al., 1988; Zur et al., 1991) work that solved residual transverse-coherence artifacts.
-:::
-
-# Gradient-spoiled gradient echo adds a spoiler each TR {#grad-spoil-sequence .lesson-slide}
+# Gradient spoiling adds a spoiler each TR {#grad-spoil-sequence .lesson-slide}
 
 ::: {.lesson-equation}
 $\displaystyle \Delta\theta_{\mathrm{voxel}} = \gamma\,\Delta r \int_0^{\mathrm{TR}} G_r(t)\,\mathrm{d}t = 2\pi\,N_{\mathrm{cycles}} \quad (N_{\mathrm{cycles}} \ge 1\text{ / voxel})$
@@ -1451,10 +1408,6 @@ $\displaystyle \Delta\theta_{\mathrm{voxel}} = \gamma\,\Delta r \int_0^{\mathrm{
 
 ::: {.slide-note}
 [Wood, Silver & Runge, *MRI* (1987)](https://doi.org/10.1016/0730-725x%2887%2990379-1) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
-:::
-
-::: {.notes}
-Parallel to Slide 9's bSSFP diagram: instead of rewinding every gradient to zero, gradient-spoiled gradient echo rewinds phase encoding $G_y$ (so every TR shares the exact same net gradient moment from one RF center to the next) and adds a constant end-of-TR spoiler gradient while keeping RF phase fixed ($+\alpha$).
 :::
 
 # Spoiler gradients twist phase across a voxel {#spoiler-kspace .lesson-slide}
@@ -1469,10 +1422,6 @@ Shown along $G_z$, but any gradient direction (or combination) works — slice o
 Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html) · [Wood, Silver & Runge, *MRI* (1987)](https://doi.org/10.1016/0730-725x%2887%2990379-1) · [Leupold, Hennig & Scheffler, *MRM* 60:119–127 (2008)](https://doi.org/10.1002/mrm.21614)
 :::
 
-::: {.notes}
-Scrub across TR 1 through TR 6 (matching Malik's staggered-isochromat visualization). After RF 1 + Spoiler 1, the spins wind through one clean $2\pi$ helix across the voxel so the vector sum cancels—yet each spin retains full transverse magnetization. RF 2 tips that helix into an undulating $M_z(\psi)$ wave, and Spoiler 2 winds the remaining transverse components even tighter, building complex multi-order coherence across repetitions.
-:::
-
 # Gradient spoiling leaves coherent pathways {#grad-spoil-interactive .lesson-slide}
 
 <div id="grad-spoil-plot" class="lesson-plot"></div>
@@ -1481,20 +1430,12 @@ Scrub across TR 1 through TR 6 (matching Malik's staggered-isochromat visualizat
 [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · [Wood et al., *MRI* (1987)](https://doi.org/10.1016/0730-725x%2887%2990379-1) · [Leupold, Hennig & Scheffler, *MRM* 60:119–127 (2008)](https://doi.org/10.1002/mrm.21614)
 :::
 
-::: {.notes}
-Start at 0 cycles (no spoiler) and increase to 1, 2, or 4 cycles across the voxel. After the first spoiler (left), the vector fan sums to zero—yet over repeated TRs (center/right), steady-state echo magnitude remains well above the dashed ideal spoiled gradient-echo (Ernst) reference because refocused pathways keep returning to $k = 0$.
-:::
-
 # Gradient spoiling is not equivalent to ideal spoiling {#grad-spoil-anim .lesson-slide}
 
 <div id="grad-anim-plot" class="lesson-plot" style="height: 465px;"></div>
 
 ::: {.slide-note}
 Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html) · [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742)
-:::
-
-::: {.notes}
-Tie directly back to Slide 6's stimulated echo: even with a full $2\pi$ spoiler every TR, fixed-phase RF pulses continually convert stored $Z_k$ patterns back into refocused echoes. Notice both the initial transient buildup (TR 1–30) and the settled converged window (TR 221–250, chosen from $5\,T_1$ convergence rather than an arbitrary 50 TRs).
 :::
 
 # RF spoiling cycles excitation and receiver phase {#rf-spoil-sequence .lesson-slide}
@@ -1509,10 +1450,6 @@ $\phi_n = \phi_{n-1} + n\,\Delta\phi \quad \Longrightarrow \quad \phi_n = \tfrac
 [Crawley, Wood & Henkelman, *MRM* (1988)](https://doi.org/10.1002/mrm.1910080303) · [Zur, Wood & Neuringer, *MRM* (1991)](https://doi.org/10.1002/mrm.1910210210)
 :::
 
-::: {.notes}
-Highlight two essentials: (1) RF spoiling always works *together* with a constant gradient spoiler, and (2) the receiver phase must track $\phi_n$ (demodulating by $-\phi_n$) so the freshly excited FID stays phase-aligned while older pathways acquire rapidly scrambling quadratic phases.
-:::
-
 # Spins across a slice under RF spoiling {#rf-spoil-slice .lesson-slide}
 
 <div id="rf-spoil-slice-plot" class="lesson-plot"></div>
@@ -1521,24 +1458,16 @@ Highlight two essentials: (1) RF spoiling always works *together* with a constan
 Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html)
 :::
 
-::: {.notes}
-Compare 72 isochromats distributed across a slice under fixed RF phase (left) vs. $117^\circ$ quadratic RF spoiling (right), directly matching Malik's 3D approach-to-equilibrium comparison. Scrub `RF pulse number` from 1 through 100: gradient-spoiled gradient echo collapses onto an ordered, tilted coherent sheet with large transverse signal, whereas RF spoiling scrambles transverse components across the slice until only the small ideal Ernst steady state remains. Toggle `Origin fan` to view the same spins rooted at the origin.
-:::
-
 # The RF phase increment $\Delta\phi$ controls coherence {#zur-rf-spoil .lesson-slide}
 
 <div id="zur-plot" class="lesson-plot" style="height: 495px;"></div>
 
 ::: {.takeaway style="font-size: 21px;"}
-**$117^\circ$** (Zur et al. 1991; GE SPGR) minimizes residual coherence across broad $T_1, T_2, \alpha$; **$50^\circ$** is Siemens FLASH’s default.
+**$117^\circ$** (Zur et al. 1991) minimizes residual coherence across broad $T_1, T_2, \alpha$; scanner defaults include **$50^\circ$** (Siemens), **$115.4^\circ$** (GE), and **$150^\circ$** (Philips).
 :::
 
 ::: {.slide-note}
 [Zur, Wood & Neuringer, *MRM* (1991), Figs. 5 & 7](https://doi.org/10.1002/mrm.1910210210) · [Leupold et al., *PLoS One* (2025)](https://pmc.ncbi.nlm.nih.gov/articles/PMC12124847/)
-:::
-
-::: {.notes}
-Step through $\Delta\phi = 0^\circ, 50^\circ, 90^\circ, 117^\circ, 180^\circ$ and toggle $30^\circ$ vs. $90^\circ$ flip angles. Rational fractions of $360^\circ$ ($0^\circ, 90^\circ, 180^\circ$) produce large coherent spikes, whereas $\Delta\phi = 117^\circ$ (Siemens default) and $50^\circ$ sit in quiet valleys near the ideal FLASH prediction. Note: Zur's original figures plotted the absorption component; here we plot $|M_{xy}|$ after receiver demodulation (essentially identical in steady state), and Leupold et al. (2025) showed how diffusion in liquid phantoms shifts optimal increments (e.g., $115.4^\circ$ or $169^\circ$).
 :::
 
 # RF-spoiled vs. gradient-spoiled ensembles {#rf-vs-grad-anim .lesson-slide}
@@ -1549,15 +1478,7 @@ Step through $\Delta\phi = 0^\circ, 50^\circ, 90^\circ, 117^\circ, 180^\circ$ an
 Inspired by [Malik, Teaching Sequence Sims](https://mriphysics.github.io/teaching-sequence-sims.html) · [Zur et al., *MRM* (1991)](https://doi.org/10.1002/mrm.1910210210)
 :::
 
-::: {.notes}
-Play the synchronized comparison: on the left (fixed RF phase), coherent spin-history pathways keep pulling the black net vector well above the dashed Ernst reference; on the right ($\Delta\phi = 117^\circ$), individual spins remain non-zero, yet their vector sum collapses cleanly onto the ideal spoiled gradient-echo curve.
-:::
-
 # Simulating spoiled sequences requires some additional care {#transition-numerics .center .transition-slide}
-
-::: {.notes}
-Callback to Lectures 1 and 2: even when your pulse sequence physics is exact, a discrete Bloch simulation can produce convincing—and completely fake—echoes if your spatial spin grid undersamples the phase pattern.
-:::
 
 # Uniform spin grids create repeated numerical k-spaces {#spatial-aliasing .lesson-slide}
 
@@ -1571,20 +1492,12 @@ $\displaystyle m(x,y)\,{}^2\text{Ш}\!\left(\frac{x}{\Delta x_s},\frac{y}{\Delta
 [Stöcker et al., *JEMRIS*, *MRM* (2010)](https://doi.org/10.1002/mrm.22406)
 :::
 
-::: {.notes}
-Here we isolate numerical sampling with a single $90^\circ$ excitation followed by a constant gradient (no RF pathway mixing!). Just as sampling k-space at $\Delta k$ created repeated images spaced by $1/\Delta k$ in Lecture 4, sampling a phantom uniformly at spin spacing $\Delta x_s$ creates **repeated k-space** spaced by $1/\Delta x_s$. Compare $\Delta x_s = 1, 2, 4\text{ mm}$ and $4\text{ mm}$ with Gaussian position jittering.
-:::
-
 # Spurious echoes in gradient-spoiled sequences {#spatial-convergence .lesson-slide}
 
 <div id="spatial-conv-plot" class="lesson-plot" style="height: 505px;"></div>
 
 ::: {.slide-note}
 [Stöcker et al., *JEMRIS*, *MRM* 64:186–193 (2010)](https://doi.org/10.1002/mrm.22406)
-:::
-
-::: {.notes}
-KomaUI-style view of a real Bloch-simulated gradient-spoiled brain with a $G_y$ spoiler ($1.25$ cycles / $4\text{ mm}$ voxel = $312.5\text{ m}^{-1}$): left shows the 1-voxel $(x, y)$ spin distribution, middle shows the simulated 2D k-space with the displaced spurious echoes at $k_y = \pm 62.5\text{ m}^{-1}$, and right shows the reconstructed image as we refine $n_y$ spins per voxel or apply JEMRIS Gaussian position jitter around each voxel center.
 :::
 
 # How do numerical spurious echoes look for RF spoiling? {#slice-undersampling .lesson-slide}
@@ -1595,18 +1508,14 @@ KomaUI-style view of a real Bloch-simulated gradient-spoiled brain with a $G_y$ 
 [Zur et al., *MRM* (1991)](https://doi.org/10.1002/mrm.1910210210)
 :::
 
-::: {.notes}
-The exact same KomaUI-style simulation now with $\Delta\phi = 117^\circ$ RF spoiling: notice that $n_y = 4$ (already clean for gradient-spoiled gradient echo on the previous slide) still produces severe phase-encode ghosting here because RF spoiling excites higher-order coherence pathways, requiring much denser spin sampling ($n_y, n_z$) along the spoiler directions.
-:::
+# Comparing rapid gradient-echo sequences {#three-way-compare .lesson-slide}
 
-# bSSFP vs. gradient-spoiled vs. RF-spoiled gradient echo {#three-way-compare .lesson-slide}
-
-<div id="three-way-plot" class="lesson-plot" style="height: 455px;"></div>
+<div id="three-way-plot" class="lesson-plot" style="height: 395px;"></div>
 
 :::: {.three-way-eqs}
-<div>$\displaystyle M_{\mathrm{ss}} = \frac{M_0\sin\alpha}{(T_1/T_2 + 1) - (T_1/T_2 - 1)\cos\alpha}$</div>
-<div>$\displaystyle M_{\mathrm{ss}} = M_0\tan\!\frac{\alpha}{2}\!\left(1 - \frac{1}{\sqrt{1 + \frac{T_2}{T_1}\cot^2\!\frac{\alpha}{2}}}\right)$</div>
-<div>$\displaystyle M_{\mathrm{ss}} = M_0\sin\alpha\,\frac{1 - E_1}{1 - E_1\cos\alpha}\,e^{-\mathrm{TE}/T_2^*}$</div>
+<div>$\displaystyle M_{\mathrm{ss}} = \frac{M_0\sin(\alpha)}{(T_1/T_2 + 1) - (T_1/T_2 - 1)\cos(\alpha)}$</div>
+<div>$\displaystyle M_{\mathrm{ss}} = M_0\tan(\alpha/2)\big[1 - \big(\sqrt{1 + (T_2/T_1)\cot^2(\alpha/2)}\big)^{-1}\big]$</div>
+<div>$\displaystyle M_{\mathrm{ss}} = M_0\sin(\alpha)\,\frac{1 - E_1}{1 - E_1\cos(\alpha)}\,e^{-\mathrm{TE}/T_2^*}$</div>
 <div class="three-way-pc">
 <div><span class="pro">+</span>High SNR, mixed $T_1/T_2$ contrast</div>
 <div><span class="con">−</span>Off-resonance banding</div>
@@ -1620,14 +1529,6 @@ The exact same KomaUI-style simulation now with $\Delta\phi = 117^\circ$ RF spoi
 <div><span class="con">−</span>Lowest signal (SNR)</div>
 </div>
 ::::
-
-::: {.slide-note}
-After [Hargreaves, *JMRI* (2012), Figs. 17–18](https://doi.org/10.1002/jmri.23742)
-:::
-
-::: {.notes}
-All three images share the exact same TR (7.5 ms), slice-selective $20^\circ$ RF pulse, anatomy, and realistic $B_0$ field map. All three use overlapping $G_x/G_y/-G_z$ prephasers; bSSFP balances all three axes, while both spoiled sequences rewind $G_y$ and apply a short, high-amplitude $G_z$ spoiler.
-:::
 
 # Steady-state signal vs. flip angle {#steady-state-curves .lesson-slide}
 
@@ -1699,34 +1600,26 @@ bios_plot([
 [Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · [Ernst & Anderson, *Rev. Sci. Instrum.* (1966)](https://doi.org/10.1063/1.1719961)
 :::
 
-::: {.notes}
-Compare optimal flip angles across all three steady-state regimes at TR = 7.5 ms: RF-spoiled gradient echo peaks at the low Ernst angle $\alpha_E = \arccos(e^{-\mathrm{TR}/T_1})$, gradient-spoiled gradient echo peaks higher because refocused $T_2$ pathways sustain transverse signal, and on-resonance bSSFP peaks highest at $\alpha_{\mathrm{opt}} = \arccos\!\left(\frac{T_1/T_2 - 1}{T_1/T_2 + 1}\right)$—especially for CSF where $T_2/T_1$ is large.
-:::
-
 # Rapid gradient-echo names depend on who you ask {#vendor-names .lesson-slide}
 
 | Strategy | Siemens | GE | Philips |
 | :--- | :---: | :---: | :---: |
 | **bSSFP** | **TrueFISP** | **FIESTA** | **bFFE** |
 | **Gradient-spoiled gradient echo** | **FISP** | **GRASS** | **FFE** |
-| **RF-spoiled gradient echo** | **FLASH** ($50^\circ$) | **SPGR** ($117^\circ$) | **T1-FFE** |
+| **RF-spoiled gradient echo** | **FLASH** ($50^\circ$) | **SPGR** ($115.4^\circ$) | **T1-FFE** ($150^\circ$) |
 
 ::: {.slide-note}
-[Hargreaves, *JMRI* (2012)](https://doi.org/10.1002/jmri.23742) · Bernstein, King & Zhou, *Handbook of MRI Pulse Sequences* (2004)
-:::
-
-::: {.notes}
-Vendor acronyms vary widely for the exact same three coherence-management strategies covered today. Note that Siemens historically used FISP for gradient-spoiled gradient echo and TrueFISP for balanced SSFP, and uses $\Delta\phi = 50^\circ$ by default in FLASH vs. GE SPGR's $117^\circ$.
+Acronyms: [Hargreaves, *JMRI* (2012), Table 1](https://doi.org/10.1002/jmri.23742) · Phase increments: [Leupold et al., *PLoS One* (2025)](https://pmc.ncbi.nlm.nih.gov/articles/PMC12124847/)
 :::
 
 # Laboratory 7: Simulate spoiling and banding {#lab7}
 
 ::: {.columns .lab-columns}
 ::: {.column width="38%"}
-- **Simulate bSSFP banding:** compare on-resonance vs. realistic $B_0$ off-resonance brain images against $\pm 1/(2\,\mathrm{TR})$.
-- **Build gradient spoiling:** design an $8\pi$ readout spoiler, verify $\mathbf{M}_0(\mathrm{TR})$ across two TRs, and remove spurious echoes by refining $n_x$.
-- **Add RF spoiling:** combine $8\pi$ ($x$) + $4\pi$ ($z$) spoiling with $\Delta\phi = 117^\circ$ and subdivide spins along both $x$ and $z$.
-- **Compare all three:** contrast signal level, tissue contrast ($T_1$ vs. $T_2$), and off-resonance sensitivity across the converged reconstructions.
+- Simulate bSSFP with and without $B_0$ off-resonance.
+- Build a gradient-spoiled sequence and refine $n_x$ to remove spurious echoes.
+- Add RF spoiling ($\Delta\phi = 117^\circ$) and subdivide spins along $x$ and $z$.
+- Compare signal, contrast, and off-resonance sensitivity across all three.
 :::
 ::: {.column width="62%"}
 ```{=html}
@@ -2539,51 +2432,40 @@ BIOS214.onReady(Plotly => {
     });
   });
 
-  // ---- Slide 26: Three-way matched brain comparison (50% larger brain images + Koma plot_seq strips + shared legend) ----
+  // ---- Slide 25: Three-way matched brain comparison (brain images + Koma plot_seq strips + shared legend) ----
   onSlide('three-way-compare', () => {
     const el = document.getElementById('three-way-plot');
     const T = D.three_way;
-    let common = true;
-    const draw = () => {
-      // Exact 0.218 domain width centered on the 3 grid columns (16.7%, 50.0%, 83.3%) so sequence strips match the square brain image width pixel-for-pixel!
-      const doms = [[0.058, 0.276], [0.391, 0.609], [0.724, 0.942]];
-      const traces = [];
-      const anns = [];
-      const layout = baseLayout({
-        margin: {l: 8, r: 8, t: 50, b: 42},
-        showlegend: true,
-        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.16, font: {size: 14}}
-      });
-      T.cases.forEach((c, i) => {
-        const sx = i === 0 ? 'x' : `x${i + 1}`, sy = i === 0 ? 'y' : `y${i + 1}`;
-        const ix = `x${i + 4}`, iy = `y${i + 4}`;
-        c.seq_traces.forEach(tr => {
-          traces.push({
-            x: tr.x, y: tr.y, name: tr.name, type: 'scatter', mode: 'lines',
-            line: {color: tr.color, width: tr.name === 'Gz' ? 2.6 : 2.0},
-            xaxis: sx, yaxis: sy, showlegend: i === 0, legendgroup: tr.name, hoverinfo: 'skip'
-          });
+    // Exact 0.218 domain width centered on the 3 grid columns (16.7%, 50.0%, 83.3%) so sequence strips match the square brain image width pixel-for-pixel!
+    const doms = [[0.058, 0.276], [0.391, 0.609], [0.724, 0.942]];
+    const traces = [];
+    const anns = [];
+    const layout = baseLayout({
+      margin: {l: 8, r: 8, t: 46, b: 6},
+      showlegend: true,
+      legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.15, font: {size: 14}}
+    });
+    T.cases.forEach((c, i) => {
+      const sx = i === 0 ? 'x' : `x${i + 1}`, sy = i === 0 ? 'y' : `y${i + 1}`;
+      const ix = `x${i + 4}`, iy = `y${i + 4}`;
+      c.seq_traces.forEach(tr => {
+        traces.push({
+          x: tr.x, y: tr.y, name: tr.name, type: 'scatter', mode: 'lines',
+          line: {color: tr.color, width: tr.name === 'Gz' ? 2.6 : 2.0},
+          xaxis: sx, yaxis: sy, showlegend: i === 0, legendgroup: tr.name, hoverinfo: 'skip'
         });
-        traces.push(grayImg(common ? c.img_common : c.img_norm, {xaxis: ix, yaxis: iy}));
-        layout[sx === 'x' ? 'xaxis' : `xaxis${i + 1}`] = {domain: doms[i], anchor: sy, range: [0, c.seq_dur_ms], visible: false};
-        layout[sy === 'y' ? 'yaxis' : `yaxis${i + 1}`] = {domain: [0.80, 0.96], anchor: sx, visible: false};
-        layout[`xaxis${i + 4}`] = {domain: doms[i], anchor: iy, visible: false, constrain: 'domain'};
-        layout[`yaxis${i + 4}`] = {domain: [0.01, 0.78], anchor: ix, visible: false, scaleanchor: ix, scaleratio: 1, constrain: 'domain'};
-        anns.push(
-          {xref: `${sx} domain`, yref: 'paper', x: 0.5, y: 0.99, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: `<b>${c.name}</b>`, font: {size: 18, color: C.ink}}
-        );
       });
-      layout.annotations = anns;
-      layout.updatemenus = [{type: 'dropdown', direction: 'up', x: 0.5, xanchor: 'center', y: -0.03, yanchor: 'top',
-        active: common ? 0 : 1, font: {size: 16, color: C.ink}, bordercolor: C.blue,
-        buttons: [
-          {label: 'Common scale', method: 'skip', args: [true]},
-          {label: 'Individually normalized (contrast)', method: 'skip', args: [false]}
-        ]}];
-      return Plotly.react(el, traces, layout, config);
-    };
-    draw();
-    el.on('plotly_buttonclicked', e => { common = e.button.args[0]; draw(); });
+      traces.push(grayImg(c.img_common, {xaxis: ix, yaxis: iy}));
+      layout[sx === 'x' ? 'xaxis' : `xaxis${i + 1}`] = {domain: doms[i], anchor: sy, range: [0, c.seq_dur_ms], visible: false};
+      layout[sy === 'y' ? 'yaxis' : `yaxis${i + 1}`] = {domain: [0.80, 0.96], anchor: sx, visible: false};
+      layout[`xaxis${i + 4}`] = {domain: doms[i], anchor: iy, visible: false, constrain: 'domain'};
+      layout[`yaxis${i + 4}`] = {domain: [0.01, 0.78], anchor: ix, visible: false, scaleanchor: ix, scaleratio: 1, constrain: 'domain'};
+      anns.push(
+        {xref: `${sx} domain`, yref: 'paper', x: 0.5, y: 0.99, yanchor: 'bottom', xanchor: 'center', showarrow: false, text: `<b>${c.name}</b>`, font: {size: 17, color: C.ink}}
+      );
+    });
+    layout.annotations = anns;
+    Plotly.react(el, traces, layout, config);
   });
 });
 </script>
