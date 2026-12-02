@@ -86,8 +86,8 @@ jobs:
 
             const badge = {
               schemaVersion: 1,
-              label: 'views',
-              message: total.toString(),
+              label: '',
+              message: `${total} views`,
               color: 'lightgrey',
               labelColor: 'FF0000',
               namedLogo: 'youtube',
