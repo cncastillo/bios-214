@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "label": "BIOS 214",
-  "message": "322 views",
+  "message": "323 views",
   "color": "lightgrey",
-  "namedLogo": "youtube",
-  "cacheSeconds": 300,
   "labelColor": "FF0000",
-  "logoColor": "white"
+  "namedLogo": "youtube",
+  "logoColor": "white",
+  "cacheSeconds": 300
 }
