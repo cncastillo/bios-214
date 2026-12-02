@@ -4,7 +4,1804 @@ title: |
   Accelerated imaging and reconstruction
 date: 2026-12-02
 output-file: slides8.html
+engine: julia
 footer: "[BIOS 214](https://cncastillo.github.io/teaching/bios-214/) · Lecture 8 — Accelerated imaging and reconstruction"
+include-in-header:
+  text: |
+    <style>
+    /* Matches BIOS 214 styles.css & Lectures 1-7: 60px default h1, 46px .lesson plot slides, native 40px / .smaller (28px) body, 30px equations & lab lists, 23px figure labels, 20px notes, 18px code */
+    .reveal .slides section.lesson { --r-heading1-size: 46px; }
+    .reveal .slides section.lesson > h1 { margin-bottom: 12px; }
+    .reveal .slides section.lesson#coil-unfolding,
+    .reveal .slides section.lesson#cs-ingredients,
+    .reveal .slides section.lesson#solvers { --r-heading1-size: 40px; }
+    .reveal .katex-display { margin: .25em 0; }
+    .reveal .transition-slide h1, .reveal #questions h1 { margin: 0; }
+
+    /* Shared elements aligned to styles.css & Lectures 1-7 */
+    .reveal .equation { text-align: center; font-size: 30px; margin: 12px 0; }
+    .reveal .equation.large { font-size: 38px; }
+    .reveal .figure-label { text-align: center; font-size: 23px; margin: 4px 0 6px; font-weight: 500; }
+    .reveal .figure-sub { font-size: 18px; color: #6c757d; font-weight: 400; }
+    .reveal .row-label { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 23px; justify-self: end; }
+    .reveal .takeaway { font-size: 24px; text-align: center; margin: 10px 0 0; }
+    .reveal .recap-question { text-align: center; font-size: 30px; font-weight: 600; color: #8c1515; margin: 14px 0 0; }
+    .reveal .slide-reference { max-width: 31%; font-size: 16px; left: 24px; }
+    .reveal .sourceCode { font-size: 18px; }
+    .reveal .code-bar { margin: 0 0 8px; }
+    .reveal .code-bar pre, .reveal #encoding-operator pre, .reveal #joint-reconstruction pre { margin: 0; }
+    .reveal .code-bar pre code, .reveal #encoding-operator pre code { line-height: 1.24; padding: 6px 10px; }
+
+    /* Shared figure grids & Plotly sliders */
+    .reveal .figure-row.three { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 22px; }
+    .reveal .figure-row.four { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; }
+    .reveal .figure-row .chart { height: 345px; }
+    .reveal .figure-row.three .chart { height: 300px; }
+    .reveal .figure-row.four .chart { height: 240px; }
+    .reveal .figure-row.four .operator { font-size: 28px; text-align: center; margin-top: 6px; }
+    .reveal .control { height: 108px; }
+    .reveal .control.short { height: 104px; }
+    .reveal #lambda-control { height: 144px; }
+
+    /* Recap & acceleration */
+    .reveal .recap-pros-cons { font-size: 22px; line-height: 1.3; text-align: left; margin: 10px 14px 0; }
+    .reveal .recap-pros-cons > div { margin-bottom: 6px; }
+    .reveal .recap-pros-cons .pro,
+    .reveal .recap-pros-cons .con,
+    .reveal .recap-pros-cons .neutral { display: inline-block; width: 14px; text-align: center; font-weight: 700; margin-right: 6px; }
+    .reveal .recap-pros-cons .pro { color: #238b59; }
+    .reveal .recap-pros-cons .con { color: #db4654; }
+    .reveal .recap-pros-cons .neutral { color: #6c757d; }
+    .reveal .shot-time-equation { display: flex; justify-content: center; align-items: flex-start; gap: 14px; }
+    .reveal .shot-time-term { display: inline-flex; flex-direction: column; align-items: center; }
+    .reveal .shot-time-annotation { display: flex; flex-direction: column; align-items: center; font-size: 23px; line-height: 1.15; margin-top: 2px; }
+    .reveal .shot-time-arrow { font-size: 28px; line-height: 1.05; }
+    .reveal :is(.acceleration-intro, .lambda-intro) { display: flex; width: 100%; gap: 28px; align-items: center; }
+    .reveal :is(.acceleration-intro, .lambda-intro) > .column { min-width: 0; box-sizing: border-box; }
+    .reveal .comic-col { text-align: center; }
+    .reveal .acceleration-intro .katex-display { font-size: 40px; margin: 22px 0; }
+    .reveal .lambda-intro .katex-display { font-size: 32px; margin-bottom: 22px; }
+
+    /* Comparison grids (sampling, SENSE, incoherence, golden-angle) */
+    .reveal .sampling-comparison { --panel-size: 204px; display: grid; grid-template-columns: 32px repeat(3, var(--panel-size)); gap: 6px 26px; justify-content: center; align-items: center; }
+    .reveal .sampling-comparison .chart { height: var(--panel-size); }
+    .reveal .sampling-comparison .figure-label, .reveal .coil-unfolding .figure-label, .reveal .incoherence-comparison .figure-label { margin: 0; }
+    .reveal .coil-unfolding { --panel-size: 218px; display: grid; grid-template-columns: 34px var(--panel-size) var(--panel-size) 380px; gap: 10px 30px; justify-content: center; align-items: center; margin-top: 8px; }
+    .reveal .coil-unfolding .chart { width: var(--panel-size); height: var(--panel-size); margin: 0 auto; }
+    .reveal .coil-unfolding .unfold-math { text-align: center; }
+    .reveal .coil-unfolding .unfold-math .katex-display { margin: 0; font-size: 28px; }
+    .reveal .incoherence-comparison { --panel-size: 242px; display: grid; grid-template-columns: 32px repeat(2, 340px); gap: 8px 36px; justify-content: center; align-items: center; margin-top: 4px; }
+    .reveal .incoherence-comparison .chart { width: var(--panel-size); height: var(--panel-size); margin: 0 auto; }
+    .reveal .golden-layout { display: flex; align-items: center; justify-content: center; gap: 36px; margin-top: 6px; }
+    .reveal .golden-comparison { --panel-size: 248px; display: grid; grid-template-columns: 30px var(--panel-size) var(--panel-size); gap: 8px 24px; align-items: center; }
+    .reveal .golden-comparison .chart, .reveal .golden-comparison .kchart { width: var(--panel-size); height: var(--panel-size); margin: 0 auto; }
+    .reveal .golden-comparison .figure-label { margin: 0; font-size: 21px; white-space: nowrap; }
+    .reveal .golden-sidebar { width: 480px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .reveal #golden-control { width: 460px; height: 195px; }
+    .reveal #golden-angle .golden-note { text-align: center; font-size: 20px; line-height: 1.38; color: #5b6770; max-width: 440px; margin: 0; }
+
+    /* Multi-coil, encoding & SENSE slides */
+    .reveal .scanner-visual { display: grid; grid-template-columns: 240px 32px 240px 32px 240px; justify-content: center; align-items: center; gap: 0 8px; margin: 4px 0 14px; }
+    .reveal .scanner-visual .chart { width: 200px; height: 200px; margin: 0 auto; }
+    .reveal .scanner-visual .vis-op { font-size: 32px; text-align: center; color: #343a40; margin-top: 26px; }
+    .reveal .scanner-visual .figure-label { margin: 0 0 6px; white-space: nowrap; }
+    .reveal #scanner-object .code-bar { max-width: 960px; margin: 0 auto 14px; }
+    .reveal #multicoil-simulation .figure-row.three .chart { height: 295px; }
+    .reveal #fourier-sampling .figure-label { font-size: 21px; min-height: 52px; display: flex; align-items: flex-end; justify-content: center; }
+    .reveal #encoding-operator > h1 { margin-bottom: 6px; }
+    .reveal #encoding-operator .equation { margin: 0; }
+    .reveal #encoding-operator .encoding-diagram { display: block; height: 375px; width: auto; margin: -6px auto -4px; }
+    .reveal #joint-reconstruction .sense-top { display: flex; align-items: center; gap: 24px; margin: 0 0 8px; }
+    .reveal #joint-reconstruction .sense-top .sense-left { flex: 1.7; min-width: 0; }
+    .reveal #joint-reconstruction .sense-top .sense-obj { text-align: center; font-size: 28px; margin: 0 0 6px; }
+    .reveal #joint-reconstruction .sense-top .sense-obj .katex-display { margin: 0; }
+    .reveal #joint-reconstruction .sense-top .sense-eq { flex: 0.7; text-align: center; font-size: 28px; }
+    .reveal #joint-reconstruction .figure-row.three .chart { height: 220px; }
+
+    /* History, compression & CS slides */
+    .reveal #cs-theory > h1 strong { font-weight: 800; }
+    .reveal .portrait-card { text-align: center; }
+    .reveal .portrait-card img { border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.12); display: block; margin: 0 auto 10px; }
+    .reveal .cs-founders { text-align: center; margin: 8px 0 18px; }
+    .reveal .cs-founders img { height: 215px; width: 215px; object-fit: cover; }
+    .reveal .cs-founders p { margin: 0; }
+    .reveal .cs-theory-summary p { margin: 10px 0; }
+    .reveal #sparse-mri .sparse-portrait { text-align: center; margin-top: 14px; font-size: 23px; }
+    .reveal #sparse-mri .sparse-portrait img { height: 195px; width: auto; border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.12); margin: 0 auto 8px; display: block; }
+    .reveal #sparse-mri .sparse-portrait p { margin: 0; }
+    .reveal #sparse-mri .sparse-fig-col { text-align: center; }
+    .reveal #sparse-mri .sparse-fig2 { height: 500px; width: auto; display: block; margin: 0 auto; border-radius: 4px; }
+    .reveal #wavelet-compression .figure-row.three .chart { height: 270px; }
+    .reveal #wavelet-compression #compression-control { height: 96px; }
+    .reveal .compression-notes { margin-top: 6px; font-size: 20px; line-height: 1.35; color: #343a40; }
+    .reveal #regularizers .objective { font-size: 28px; margin: 2px 0 8px; }
+    .reveal #regularizers .figure-row.three .chart { height: 245px; }
+    .reveal .prior-subtitle { text-align: center; font-size: 20px; color: #5b6770; margin: 0 0 8px; }
+    .reveal .principles { display: flex; gap: 24px; margin: 6px 0 0; font-size: 23px; }
+    .reveal .principles > div { flex: 1; text-align: center; }
+    .reveal .principles .katex-display { font-size: 23px; margin: 4px 0; }
+    .reveal .mri-code { font-family: monospace; font-size: 15px; color: #2a7fb8; white-space: nowrap; }
+    .reveal .bart-code { font-family: monospace; font-size: 15px; color: #495057; white-space: nowrap; }
+    .reveal #regularization-strength .figure-row.three .chart { height: 255px; }
+
+    /* Solvers, iterations, pipeline & lab */
+    .reveal .fista-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; margin: 6px 24px 0; align-items: start; }
+    .reveal .fista-step { padding: 2px; }
+    .reveal .fista-step .card-title { display: block; font-size: 23px; font-weight: 700; margin: 0 0 8px; color: #343a40; white-space: nowrap; }
+    .reveal .fista-step .katex-display { font-size: 23px; margin: 8px 0; }
+    .reveal .fista-step p { font-size: 20px; line-height: 1.38; margin: 6px 0 0; color: #495057; }
+    .reveal .soft-thresh-box { position: relative; width: 260px; height: 214px; margin: 8px auto 0; }
+    .reveal .soft-thresh-box svg { display: block; width: 260px; height: 214px; }
+    .reveal .soft-thresh-box .st-tick { position: absolute; font-size: 14px; color: #343a40; line-height: 1; }
+    .reveal .soft-thresh-box .st-xtick { top: 174px; transform: translateX(-50%); }
+    .reveal .soft-thresh-box .st-ytick { right: 196px; transform: translateY(-50%); }
+    .reveal .soft-thresh-box .st-xtitle { position: absolute; left: 152px; top: 194px; transform: translateX(-50%); font-size: 16px; color: #343a40; line-height: 1; }
+    .reveal .soft-thresh-box .st-ytitle { position: absolute; left: 15px; top: 88px; transform: translate(-50%, -50%) rotate(-90deg); font-size: 16px; color: #343a40; line-height: 1; white-space: nowrap; }
+    .reveal #solvers .code-bar { max-width: 1020px; margin: 14px auto 0; }
+    .reveal #fista-iterations > h1 { margin-bottom: 6px; }
+    .reveal .iteration-pictures { grid-template-columns: repeat(3, 368px) !important; gap: 28px !important; justify-content: center; }
+    .reveal .iteration-pictures .chart { width: 368px; height: 368px !important; margin: 0 auto; }
+    .reveal #iteration-control { height: 108px; margin-top: 8px; }
+    .reveal .lab-columns { margin-top: 12px; }
+    .reveal .lab-columns p { font-size: 30px; line-height: 1.3; margin-top: 16px; }
+    </style>
 ---
 
-# To be uploaded soon!
+```{julia}
+#| output: false
+include("../common.jl")
+using FFTW, PNGFiles, Wavelets, NFFT, LinearAlgebra, Random, Statistics, Printf
+import MRISequenceBuildingBlocks as SBB
+import KomaMRI.KomaMRIPlots.PlotlyBase: Plot
+const RLS = KomaMRI.MRIReco.RegularizedLeastSquares
+
+# Axial course phantom over a 240 mm FOV (96 × 96). All arrays are recomputed.
+N = 96
+FOV = 0.24
+brain = Float64.(PNGFiles.load(joinpath(@__DIR__, "figures", "brain-density.png")))
+brain ./= maximum(brain)
+grid_axis = collect(-N÷2:N÷2-1) .* (FOV / N)
+image = im .* brain
+fft_image(x) = fftshift(fft(ifftshift(x))) / N
+ifft_image(x) = fftshift(ifft(ifftshift(x))) * N
+
+# Compact 8-bit quantization for Plotly heatmaps (keeps standalone HTML small and fast).
+quant(x, vmax=1.0) = [round.(Int, clamp.(row .* (255 / max(vmax, eps())), 0, 255)) for row in eachrow(Float64.(x))]
+picture(x; vmax=1.0) = quant(abs.(x), vmax)
+logpicture(x; scale=maximum(abs, x)) = quant(log10.(1 .+ 100 .* abs.(x) ./ max(scale, eps())), log10(101))
+phasequant(x) = [round.(Int, clamp.((row .+ π) .* (255 / (2π)), 0, 255)) for row in eachrow(Float64.(x))]
+
+sys = Scanner(; limits=HardwareLimits(Gmax=30e-3, Smax=180.0,
+    RF_dead_time=0.0, RF_ring_down_time=0.0, ADC_dead_time=0.0))
+receiver = BirdcageCoilSens(; ncoils=8, radius=0.18)
+multicoil_sys = Scanner(; limits=sys.limits, receiver)
+xs, ys = repeat(grid_axis; inner=N), repeat(grid_axis; outer=N)
+sens_raw = reshape(get_sens(receiver, xs, ys, zeros(N^2)), N, N, :)
+rss_raw = sqrt.(sum(abs2, sens_raw; dims=3))[:, :, 1]
+
+# Unit-RSS coil sensitivities (matching ESPIRiT / BART ecalib normalization):
+# sum_c |S_c(r)|^2 = 1 at every pixel -> L = ||E^H E||_2 = 1 uniformly across the brain.
+sens = sens_raw ./ reshape(rss_raw, N, N, 1)
+coil_images = [image .* sens[:, :, c] for c in 1:8]
+full_coil_data = cat(fft_image.(coil_images)...; dims=3)
+full_data = fft_image(image)
+sens_window = quantile(vec(abs.(sens)), 0.995)
+coil_image_window = quantile(vec(abs.(cat(coil_images...; dims=3))), 0.995)
+
+function line_mask(R)
+    mask = zeros(Float64, N, N)
+    mask[1:R:N, :] .= 1
+    mask
+end
+
+# Lustig-style minimum-sidelobe variable-density sampling (full outer high-ky extent, bounded gaps).
+function random_mask(; R=4, center=0, seed=214, trials=400)
+    rng = MersenneTwister(seed)
+    count = N ÷ R
+    dc = N ÷ 2 + 1
+    dense = center == 0 ? [dc] : collect(dc - center÷2 : dc + center÷2 - 1)
+    candidates = setdiff(1:N, dense)
+    weight = if center == 0
+        ones(length(candidates))
+    else
+        [0.18 + (1.0 - abs(j - dc) / (N / 2))^2.2 for j in candidates]
+    end
+    best_score = Inf
+    best_sel = Int[]
+    for _ in 1:trials
+        keys = -log.(rand(rng, length(candidates))) ./ weight
+        sel = sort([dense; candidates[sortperm(keys)[1:count - length(dense)]]])
+        m1 = zeros(Float64, N); m1[sel] .= 1.0
+        p = abs.(fftshift(ifft(ifftshift(m1)))); p ./= maximum(p); p[dc] = 0.0
+        max_gap = maximum(diff([1; sel; N]))
+        score = maximum(p) + 0.012 * max_gap
+        if score < best_score
+            best_score = score
+            best_sel = sel
+        end
+    end
+    mask = zeros(Float64, N, N)
+    mask[best_sel, :] .= 1
+    mask
+end
+
+# 2D variable-density random mask (e.g. ky-kz plane in 3D Cartesian) for noise-like 2× aliasing intuition.
+function random_2d_mask(; R=2, core_r=0.14, seed=214)
+    rng = MersenneTwister(seed)
+    dc = N ÷ 2 + 1
+    r_grid = [hypot(i - dc, j - dc) / (N / 2) for i in 1:N, j in 1:N]
+    core = findall(r_grid .<= core_r)
+    rest = findall(r_grid .> core_r)
+    w = [0.22 + max(0.0, 1.0 - r_grid[idx])^2.0 for idx in rest]
+    sel = rest[sortperm(-log.(rand(rng, length(rest))) ./ w)[1:(N^2 ÷ R - length(core))]]
+    m = zeros(Float64, N, N)
+    m[core] .= 1
+    m[sel] .= 1
+    m
+end
+incoh1_mask = random_mask(; R=2, center=8, seed=214)
+incoh2_mask = random_2d_mask(; R=2)
+
+regular_masks = line_mask.([1, 2, 4])
+vd_masks = [random_mask(; center=n) for n in [0, 4, 8, 12]]
+mask = vd_masks[3]
+psf(m) = abs.(ifft_image(m)) ./ maximum(abs, ifft_image(m))
+single_adj(m) = ifft_image(m .* full_data)
+
+# Non-Cartesian radial and spiral acquisitions (reusing Lecture 5's builders, normalized by exact PSF peak).
+radial_readout = cartesian_line(0.0, sys; excitation=nothing, nx=N, fov=FOV, dwell=5e-6)
+radial_base = get_kspace(radial_readout)[2][:, 1:2]
+nspokes = 4 * ceil(Int, π * N / 8) # 152 spokes (divisible by 1, 2, 4, 8)
+spiral_design = PulseDesigner.spiral_base(FOV, N, sys; Nint=24, BW=400e3)
+spiral_base = get_kspace(spiral_design(0))[2][:, 1:2]
+rotate_k(k, angle) = k * [cos(angle) sin(angle); -sin(angle) cos(angle)]
+radial_uniform = [rotate_k(radial_base, π * j / nspokes) for j in 0:nspokes-1]
+spiral_uniform = [get_kspace(spiral_design(j))[2][:, 1:2] for j in 0:23]
+φ_gold = (1 + sqrt(5)) / 2
+radial_golden = [rotate_k(radial_base, j * π / φ_gold) for j in 0:nspokes-1]
+spiral_golden = [rotate_k(spiral_base, j * 2π / φ_gold^2) for j in 0:23]
+
+# Smooth unit-amplitude central disk used to calibrate exact local DC gain for non-Cartesian recons.
+ref_disk = ComplexF64.(reshape(hypot.(xs, ys) .<= 0.06, N, N))
+
+function noncartesian(shots, kind; include_traj=true, include_psf=true)
+    k = reduce(vcat, shots)
+    nodes = permutedims(k[:, [2, 1]]) .* (FOV / N)
+    nodes .= mod.(nodes .+ 0.5, 1) .- 0.5
+    plan = plan_nfft(nodes, (N, N); m=5, σ=2.0)
+    data = plan * image
+    radius = hypot.(k[:, 1], k[:, 2])
+    if kind == :radial
+        dk = 1 / FOV
+        weights = (π / (2 * length(shots))) .* (min.(radius .+ dk/2, N*dk/2).^2 .- max.(radius .- dk/2, 0).^2)
+        weights[radius .< 1e-7] .*= 2
+    else
+        nr = size(first(shots), 1)
+        r = radius[1:nr]
+        inc = diff(r)
+        dr = ([inc; last(inc)] .+ [first(inc); inc]) ./ 2
+        arm_weights = max.(r .* dr, 0.0)
+        arm_weights[1] = r[2]^2 / 8
+        weights = (2π / length(shots)) .* repeat(arm_weights, length(shots))
+    end
+    disk_recon = adjoint(plan) * (weights .* (plan * ref_disk))
+    dc_gain = max(real(disk_recon[N÷2+1, N÷2+1]), eps())
+    recon = (adjoint(plan) * (weights .* data)) ./ dc_gain
+    out = Dict{String,Any}(
+        "image" => picture(recon),
+        "count" => length(shots),
+        "nrmse" => round(norm(abs.(recon) - brain) / norm(brain); digits=3),
+    )
+    if include_psf
+        impulse = zeros(ComplexF64, N, N)
+        impulse[N÷2+1, N÷2+1] = 1
+        response = adjoint(plan) * (weights .* (plan * impulse))
+        psf_scale = real(response[N÷2+1, N÷2+1])
+        out["psf"] = picture(response ./ psf_scale; vmax=0.1)
+    end
+    if include_traj
+        stride = max(1, size(k, 1) ÷ 3500)
+        out["kx"] = round.(k[1:stride:end, 1]; digits=1)
+        out["ky"] = round.(k[1:stride:end, 2]; digits=1)
+    end
+    out
+end
+
+sampling = [
+    [Dict("image" => picture(single_adj(regular_masks[i])),
+          "psf"   => picture(psf(regular_masks[i]); vmax=0.1),
+          "mask"  => quant(regular_masks[i]),
+          "count" => N ÷ R),
+     noncartesian(radial_uniform[1:R:end], :radial; include_traj=false),
+     noncartesian(spiral_uniform[1:R:end], :spiral; include_traj=false)]
+    for (i, R) in enumerate([1, 2, 4])]
+
+golden_Rs = [1, 2, 4, 8]
+radial_unif_frames = [merge(noncartesian(radial_uniform[1:R:end], :radial; include_psf=false), Dict("R" => R)) for R in golden_Rs]
+radial_gold_frames = [merge(noncartesian(radial_golden[1:(nspokes ÷ R)], :radial; include_psf=false), Dict("R" => R)) for R in golden_Rs]
+spiral_unif_frames = [merge(noncartesian(spiral_uniform[1:R:end], :spiral; include_psf=false), Dict("R" => R)) for R in golden_Rs]
+spiral_gold_frames = [merge(noncartesian(spiral_golden[1:(24 ÷ R)], :spiral; include_psf=false), Dict("R" => R)) for R in golden_Rs]
+
+# Shared complex noise realization used across both SENSE and CS-SENSE comparisons (SNR ≈ 50).
+rng_noise = MersenneTwister(8)
+σ_noise = 0.015
+coil_noise = σ_noise .* randn(rng_noise, ComplexF64, N, N, 8)
+noisy_full_coil_data = full_coil_data + coil_noise
+
+# Object-masked SENSE unfolding + exact Pruessmann (1999) geometry factor g(r).
+brain_support = brain .> 1e-3
+
+function sense_unfold(data, sensitivity, R; support=brain_support)
+    folded = cat([ifft_image(data[:, :, c]) for c in axes(sensitivity, 3)]...; dims=3)
+    m = zeros(ComplexF64, N, N)
+    gmap = fill(NaN, N, N)
+    for col in 1:N, row in 1:N÷R
+        aliases = row .+ (0:R-1) .* (N÷R)
+        act = aliases[support[aliases, col]]
+        isempty(act) && continue
+        C = transpose(sensitivity[act, col, :]) # N_c × R_eff
+        m[act, col] = C \ (R .* folded[row, col, :])
+        if length(act) == 1
+            gmap[act[1], col] = 1.0
+        else
+            A = C' * C
+            Ainv = inv(A)
+            for j in eachindex(act)
+                gmap[act[j], col] = sqrt(max(1.0, real(Ainv[j, j] * A[j, j])))
+            end
+        end
+    end
+    (; image=m, gmap)
+end
+
+noiseless_sense4 = sense_unfold(line_mask(4) .* full_coil_data, sens, 4)
+
+# 2-coil (top vs. bottom) intuition for separating 2× aliased replicas via spatial sensitivities.
+vertical_bias = [mean(abs.(sens[N÷2+1:N, :, c])) - mean(abs.(sens[1:N÷2, :, c])) for c in 1:8]
+top_c = argmax(vertical_bias)
+bot_c = argmin(vertical_bias)
+pair_idx = [top_c, bot_c]
+pair_vmax = quantile(vec(abs.(cat(coil_images[top_c], coil_images[bot_c]; dims=3))), 0.995)
+aliased_top2 = 2 .* ifft_image(line_mask(2) .* full_coil_data[:, :, top_c])
+aliased_bot2 = 2 .* ifft_image(line_mask(2) .* full_coil_data[:, :, bot_c])
+unfolded_2coil = sense_unfold(line_mask(2) .* full_coil_data[:, :, pair_idx], sens[:, :, pair_idx], 2)
+coil_unfold = Dict(
+    "top" => picture(coil_images[top_c]; vmax=pair_vmax),
+    "bot" => picture(coil_images[bot_c]; vmax=pair_vmax),
+    "aliasedTop" => picture(aliased_top2; vmax=pair_vmax),
+    "aliasedBot" => picture(aliased_bot2; vmax=pair_vmax),
+    "unfolded" => picture(unfolded_2coil.image),
+    "ptA" => [37, 69],
+    "ptB" => [37, 21],
+)
+
+sense_frames = map([1, 2, 4, 6]) do R
+    sampled = line_mask(R) .* noisy_full_coil_data
+    res = sense_unfold(sampled, sens, R)
+    aliased_sos = sqrt.(sum(abs2, cat([ifft_image(sampled[:, :, c]) for c in 1:8]...; dims=3); dims=3))[:, :, 1]
+    nrmse = norm(res.image - image) / norm(image)
+    g_in = filter(isfinite, res.gmap[brain_support])
+    Dict(
+        "R" => R,
+        "sos" => picture(aliased_sos),
+        "recon" => picture(res.image),
+        "gmap" => [[isfinite(v) ? round(v; digits=2) : nothing for v in row] for row in eachrow(res.gmap)],
+        "gMean" => round(mean(g_in); digits=2),
+        "gMax" => round(quantile(g_in, 0.95); digits=2),
+        "nrmse" => round(nrmse; digits=3),
+    )
+end
+
+# Orthonormal 3-level Daubechies-4 wavelets keep FISTA's proximal step explicit.
+wavelet_filter = wavelet(WT.db4)
+W(x) = dwt(x, wavelet_filter, 3)
+WH(x) = idwt(x, wavelet_filter, 3)
+shrink(z, threshold) = z .* max.(0, 1 .- threshold ./ max.(abs.(z), eps()))
+coefficients = W(image)
+fractions = [1.0, 0.50, 0.25, 0.10]
+compression = map(fractions) do fraction
+    indices = sortperm(vec(abs.(coefficients)); rev=true)
+    kept = zeros(ComplexF64, N, N)
+    idx = indices[1:ceil(Int, fraction * N^2)]
+    kept[idx] = coefficients[idx]
+    approx = WH(kept)
+    Dict(
+        "fraction" => fraction,
+        "coefficients" => logpicture(kept),
+        "image" => picture(approx),
+        "error" => picture(approx - image; vmax=0.3),
+        "nrmse" => round(norm(approx - image) / norm(image); digits=3),
+    )
+end
+
+function forward_coils(m, sensitivity, msk)
+    cat([msk .* fft_image(m .* sensitivity[:, :, c]) for c in axes(sensitivity, 3)]...; dims=3)
+end
+
+function adjoint_coils(data, sensitivity, msk)
+    sum(conj.(sensitivity[:, :, c]) .* ifft_image(msk .* data[:, :, c])
+        for c in axes(sensitivity, 3))
+end
+
+# Lustig-style Sparse MRI prior: detail-only db2 wavelet ℓ₁ + isotropic TV via RegularizedLeastSquares.
+wf_recon = wavelet(WT.db2)
+const _LL_SIZE = N >> 3
+tv_norm(m) = sum(hypot.(m[2:end, 1:end-1] .- m[1:end-1, 1:end-1],
+                        m[1:end-1, 2:end] .- m[1:end-1, 1:end-1]))
+function detail_l1(m)
+    c = dwt(m, wf_recon, 3)
+    c[1:_LL_SIZE, 1:_LL_SIZE] .= 0
+    sum(abs, c)
+end
+function prox_wav_tv(q, λ; tv_ratio=0.60)
+    λ <= 0 && return q
+    c = dwt(q, wf_recon, 3)
+    ll = copy(c[1:_LL_SIZE, 1:_LL_SIZE])
+    c .= shrink(c, (1 - tv_ratio) * λ)
+    c[1:_LL_SIZE, 1:_LL_SIZE] .= ll
+    q_w = idwt(c, wf_recon, 3)
+    reg_tv = RLS.TVRegularization(tv_ratio * λ; shape=(N, N))
+    reshape(RLS.prox!(reg_tv, copy(vec(q_w))), N, N)
+end
+
+function fista_operator(data, fwd, adj; λ=0.003, iterations=120, capture=false, tv_ratio=0.60)
+    m = zeros(ComplexF64, N, N)
+    z, t = copy(m), 1.0
+    residuals, objectives, errors = Float64[], Float64[], Float64[]
+    frames = Dict[]
+    capture_iters = Set([1, 2, 3, 5, 8, 12, 18, 28, 45, 75, iterations])
+    for iteration in 1:iterations
+        residual = fwd(z) - data
+        corrected = z - adj(residual) # normalized so ||E^H E||_2 == 1 -> step τ = 1
+        m_new = prox_wav_tv(corrected, λ; tv_ratio)
+        if real(dot(z - m_new, m_new - m)) > 0 # O'Donoghue-Candès adaptive restart
+            t = 1.0
+            z = copy(m_new)
+        else
+            t_new = (1 + sqrt(1 + 4t^2)) / 2
+            z = m_new + ((t - 1) / t_new) .* (m_new - m)
+            t = t_new
+        end
+        m = m_new
+        if capture || iteration == iterations
+            r = fwd(m) - data
+            push!(residuals, norm(r) / norm(data))
+            push!(objectives, 0.5 * sum(abs2, r) + λ * ((1 - tv_ratio) * detail_l1(m) + tv_ratio * tv_norm(m)))
+            push!(errors, norm(m - image) / norm(image))
+            if capture && (iteration in capture_iters)
+                push!(frames, Dict(
+                    "iteration" => iteration,
+                    "image" => picture(m),
+                    "predicted" => logpicture(fwd(m)[:, :, 1]; scale=maximum(abs, data)),
+                    "residual" => logpicture(r[:, :, 1]; scale=maximum(abs, data)),
+                    "coefficients" => logpicture(W(m)),
+                    "objective" => round.(objectives; digits=4),
+                    "nrmse" => round(last(errors); digits=3),
+                ))
+            end
+        end
+    end
+    (; image=m, residual=last(residuals), nrmse=last(errors), objectives, frames)
+end
+
+observed = mask .* noisy_full_coil_data
+fwd_cart(m) = forward_coils(m, sens, mask)
+adj_cart(y) = adjoint_coils(y, sens, mask)
+λ_values = [0.0, 0.0005, 0.001, 0.003, 0.01, 0.03, 0.08]
+regularization = map(λ_values) do λ
+    recon = fista_operator(observed, fwd_cart, adj_cart; λ, iterations=120)
+    Dict(
+        "lambda" => λ,
+        "image" => picture(recon.image),
+        "error" => picture(recon.image - image; vmax=0.3),
+        "residual" => round(recon.residual; digits=3),
+        "nrmse" => round(recon.nrmse; digits=3),
+    )
+end
+mask3 = random_mask(; R=3, center=12, seed=215)
+observed3 = mask3 .* noisy_full_coil_data
+fwd_cart3(m) = forward_coils(m, sens, mask3)
+adj_cart3(y) = adjoint_coils(y, sens, mask3)
+fista_history = fista_operator(observed3, fwd_cart3, adj_cart3; λ=0.002, iterations=120, capture=true)
+
+# 8-coil density-weighted NUFFT CS-SENSE with per-ADC noise calibrated to matched 1× image SNR.
+function nufft_kweights(shots, kind)
+    k = reduce(vcat, shots)
+    radius = hypot.(k[:, 1], k[:, 2])
+    if kind == :radial
+        dk = 1 / FOV
+        w = (π / (2 * length(shots))) .* (min.(radius .+ dk/2, N*dk/2).^2 .- max.(radius .- dk/2, 0).^2)
+        w[radius .< 1e-7] .*= 2
+        return k, w
+    else
+        nr = size(first(shots), 1)
+        r = radius[1:nr]
+        inc = diff(r)
+        dr = ([inc; last(inc)] .+ [first(inc); inc]) ./ 2
+        arm_w = max.(r .* dr, 0.0)
+        arm_w[1] = r[2]^2 / 8
+        return k, (2π / length(shots)) .* repeat(arm_w, length(shots))
+    end
+end
+
+function make_nufft_problem(full_shots, acc_shots, kind; seed=14)
+    k_full, w_full = nufft_kweights(full_shots, kind)
+    nodes_f = permutedims(k_full[:, [2, 1]]) .* (FOV / N)
+    nodes_f .= mod.(nodes_f .+ 0.5, 1) .- 0.5
+    plan_f = plan_nfft(nodes_f, (N, N); m=5, σ=2.0)
+    dc_f = real((adjoint(plan_f) * (w_full .* (plan_f * ref_disk)))[N÷2+1, N÷2+1])
+    n_cal = randn(MersenneTwister(99), ComplexF64, size(k_full, 1), 8)
+    img_n = sum(conj.(sens[:, :, c]) .* (adjoint(plan_f) * (w_full .* n_cal[:, c])) for c in 1:8) ./ dc_f
+    σ_adc = σ_noise / sqrt(mean(abs2, img_n))
+
+    k, weights = nufft_kweights(acc_shots, kind)
+    nodes = permutedims(k[:, [2, 1]]) .* (FOV / N)
+    nodes .= mod.(nodes .+ 0.5, 1) .- 0.5
+    plan = plan_nfft(nodes, (N, N); m=5, σ=2.0)
+    sw = sqrt.(max.(weights, 0.0))
+    fwd_raw(m) = hcat([sw .* (plan * (m .* sens[:, :, c])) for c in 1:8]...)
+    adj_raw(y) = sum(conj.(sens[:, :, c]) .* (adjoint(plan) * (sw .* y[:, c])) for c in 1:8)
+    v = ones(ComplexF64, N, N) ./ N
+    L = 1.0
+    for _ in 1:15
+        Av = adj_raw(fwd_raw(v))
+        L = norm(Av)
+        v = Av ./ L
+    end
+    inv_sqrtL = 1 / sqrt(L)
+    fwd(m) = fwd_raw(m) .* inv_sqrtL
+    adj(y) = adj_raw(y) .* inv_sqrtL
+    n_adc = σ_adc .* randn(MersenneTwister(seed), ComplexF64, size(k, 1), 8)
+    noisy = fwd(image) .+ (sw .* n_adc) .* inv_sqrtL
+    dc_a = real((adjoint(plan) * (weights .* (plan * ref_disk)))[N÷2+1, N÷2+1])
+    clean_unw = hcat([plan * (image .* sens[:, :, c]) for c in 1:8]...)
+    dir_img = sum(conj.(sens[:, :, c]) .* (adjoint(plan) * (weights .* (clean_unw[:, c] .+ n_adc[:, c]))) for c in 1:8) ./ dc_a
+    dir_nrmse = round(norm(abs.(dir_img) - brain) / norm(brain); digits=3)
+    (; fwd, adj, data=noisy, dir_nrmse)
+end
+
+rad4_unif_prob = make_nufft_problem(radial_uniform, radial_uniform[1:4:end], :radial; seed=14)
+rad4_gold_prob = make_nufft_problem(radial_golden, radial_golden[1:(nspokes ÷ 4)], :radial; seed=14)
+spi4_unif_prob = make_nufft_problem(spiral_uniform, spiral_uniform[1:4:end], :spiral; seed=15)
+spi4_gold_prob = make_nufft_problem(spiral_golden, spiral_golden[1:(24 ÷ 4)], :spiral; seed=15)
+
+function reg_sweep(prob)
+    map(λ_values) do λ
+        recon = fista_operator(prob.data, prob.fwd, prob.adj; λ, iterations=120)
+        Dict("lambda" => λ, "image" => picture(recon.image), "error" => picture(recon.image - image; vmax=0.3),
+            "residual" => round(recon.residual; digits=3), "nrmse" => round(recon.nrmse; digits=3))
+    end
+end
+reg_radial_unif = reg_sweep(rad4_unif_prob)
+reg_radial_gold = reg_sweep(rad4_gold_prob)
+reg_spiral_unif = reg_sweep(spi4_unif_prob)
+reg_spiral_gold = reg_sweep(spi4_gold_prob)
+cart_direct_nrmse = round(norm(abs.(single_adj(mask)) - brain) / norm(brain); digits=3)
+
+# Attach multi-coil CS-SENSE reconstructions (λ = 0.003) to every uniform vs. golden-angle frame.
+for (i, R) in enumerate(golden_Rs)
+    p_ru = R == 4 ? rad4_unif_prob : make_nufft_problem(radial_uniform, radial_uniform[1:R:end], :radial; seed=14)
+    p_rg = R == 4 ? rad4_gold_prob : make_nufft_problem(radial_golden, radial_golden[1:(nspokes ÷ R)], :radial; seed=14)
+    p_su = R == 4 ? spi4_unif_prob : make_nufft_problem(spiral_uniform, spiral_uniform[1:R:end], :spiral; seed=15)
+    p_sg = R == 4 ? spi4_gold_prob : make_nufft_problem(spiral_golden, spiral_golden[1:(24 ÷ R)], :spiral; seed=15)
+    radial_unif_frames[i]["regImage"] = picture(fista_operator(p_ru.data, p_ru.fwd, p_ru.adj; λ=0.003, iterations=120).image)
+    radial_gold_frames[i]["regImage"] = picture(fista_operator(p_rg.data, p_rg.fwd, p_rg.adj; λ=0.003, iterations=120).image)
+    spiral_unif_frames[i]["regImage"] = picture(fista_operator(p_su.data, p_su.fwd, p_su.adj; λ=0.003, iterations=120).image)
+    spiral_gold_frames[i]["regImage"] = picture(fista_operator(p_sg.data, p_sg.fwd, p_sg.adj; λ=0.003, iterations=120).image)
+end
+
+# Actual KomaMRI Bloch simulation of multi-coil receive channels (independent excitation per line).
+active = findall(>(1e-3), vec(brain))
+obj = Phantom(; x=xs[active], y=ys[active], z=zeros(length(active)),
+    ρ=vec(brain)[active], T1=fill(Inf, length(active)), T2=fill(Inf, length(active)))
+rf_duration = 0.5e-3
+rf = RF((π / 2) / (2π * γ * rf_duration), rf_duration)
+function simulated_coil_line(ky)
+    excitation = Sequence(multicoil_sys)
+    addblock!(excitation, rf)
+    seq = cartesian_line(ky / FOV, multicoil_sys; excitation, nx=N, fov=FOV, dwell=5e-6)
+    signal = simulate(obj, seq, multicoil_sys; verbose=false,
+        sim_params=Dict{String,Any}("gpu" => false, "precision" => "f64",
+            "Nthreads" => min(Threads.nthreads(), 4), "Δt_rf" => 10e-6,
+            "return_type" => "mat"))
+    (; signal=reshape(signal, N, 8), seq)
+end
+coil_line = simulated_coil_line(0)
+full_coil_raw = cat([fft_image(image .* sens_raw[:, :, c]) for c in 1:8]...; dims=3)
+reference_line = full_coil_raw[N÷2+1, :, :]
+coil_agreement = norm(coil_line.signal ./ N - reference_line) / norm(reference_line)
+sig_scale = maximum(abs, coil_line.signal)
+coil_signals = [Dict(
+    "real" => round.(real.(coil_line.signal[:, c] ./ sig_scale); digits=4),
+    "imag" => round.(imag.(coil_line.signal[:, c] ./ sig_scale); digits=4),
+) for c in 1:8]
+
+freq = collect(-N÷2:N÷2-1) ./ N
+cart_nodes = permutedims(hcat(repeat(freq; outer=N), repeat(freq; inner=N)))
+cart_plan = plan_nfft(cart_nodes, (N, N); m=5, σ=2.0)
+nufft_agreement = norm(reshape(cart_plan * image, N, N) / N - full_data) / norm(full_data)
+
+mask_frames = [Dict(
+    "mask" => quant(m),
+    "psf" => picture(psf(m); vmax=0.1),
+    "image" => picture(single_adj(m)),
+) for m in vd_masks]
+
+coils = [Dict(
+    "magnitude" => picture(sens[:, :, c]; vmax=sens_window),
+    "phase" => phasequant(angle.(sens[:, :, c])),
+    "image" => picture(coil_images[c]; vmax=coil_image_window),
+    "imagePhase" => phasequant(angle.(coil_images[c])),
+    "signal" => coil_signals[c],
+) for c in 1:8]
+
+# Composite stacked multi-coil cards (4 coils back-to-front) onto a clean white canvas for Slide 8.
+function quant_mat(x, vmax=1.0)
+    round.(Int, clamp.(Float64.(x) .* (255 / max(vmax, eps())), 0, 255))
+end
+function logquant_mat(x; scale=maximum(abs, x))
+    quant_mat(log10.(1 .+ 100 .* abs.(x) ./ max(scale, eps())), log10(101))
+end
+function coil_stack(mats; offset=9, border=135)
+    k = length(mats)
+    M = N + (k - 1) * offset + 2
+    canvas = fill(255, M, M)
+    for idx in k:-1:1
+        r0 = 1 + (idx - 1) * offset
+        c0 = 1 + (idx - 1) * offset
+        canvas[r0:r0+N+1, c0:c0+N+1] .= border
+        canvas[r0+1:r0+N, c0+1:c0+N] .= mats[idx]
+    end
+    [collect(row) for row in eachrow(canvas)]
+end
+function single_framed(mat; offset=9, k=4, border=135)
+    M = N + (k - 1) * offset + 2
+    canvas = fill(255, M, M)
+    r0 = (M - N - 2) ÷ 2 + 1
+    c0 = r0
+    canvas[r0:r0+N+1, c0:c0+N+1] .= border
+    canvas[r0+1:r0+N, c0+1:c0+N] .= mat
+    [collect(row) for row in eachrow(canvas)]
+end
+
+stack_coils = [1, 3, 5, 7]
+k_scale_stack = maximum(abs, full_coil_data[:, :, stack_coils])
+reg_mask4 = line_mask(4)
+function acquired_k_mat(data; mask=reg_mask4, scale=k_scale_stack, unacq=232)
+    mat = logquant_mat(data; scale)
+    mat[mask .== 0] .= unacq
+    mat
+end
+encoding = Dict(
+    "imageFrame" => single_framed(quant_mat(abs.(image), 1.0)),
+    "coil" => coil_stack([quant_mat(abs.(coil_images[c]), coil_image_window) for c in stack_coils]),
+    "fourier" => coil_stack([logquant_mat(full_coil_data[:, :, c]; scale=k_scale_stack) for c in stack_coils]),
+    "acquiredReg" => coil_stack([acquired_k_mat(full_coil_data[:, :, c]) for c in stack_coils]),
+    "wavelet" => logpicture(coefficients),
+    "measured" => logpicture(observed[:, :, 1]; scale=maximum(abs, observed)),
+    "gradient" => quant(hypot.(circshift(brain, (1, 0)) - brain, circshift(brain, (0, 1)) - brain), 0.4),
+    "energy" => quant(brain .^ 2),
+)
+
+# Reuse Lecture 7's matched three-way rapid GRE acquisitions (with realistic B0 map).
+function realistic_b0_hz(x, y; max_hz=170.0)
+    g(xm, ym, cx, cy, sx, sy) = exp(-0.5 * (((xm - cx) / sx)^2 + ((ym - cy) / sy)^2))
+    offsets = ((-0.14, 5.0, -25.0, 44.0, 46.0), (0.48, 4.0, 51.0, 20.0, 19.0),
+        (0.86, -14.0, 100.0, 9.0, 6.0), (0.66, 17.0, 96.0, 8.0, 6.0), (-0.30, -32.0, 86.0, 8.0, 6.0),
+        (0.57, -69.0, 49.0, 6.0, 14.0), (-0.43, 68.0, 48.0, 6.0, 12.0),
+        (-0.50, 67.0, -57.0, 6.0, 9.0), (0.32, -56.0, -75.0, 8.0, 8.0), (0.26, 20.0, -92.0, 10.0, 6.0))
+    vals = [begin
+        xm, ym = 1e3 * xi, 1e3 * yi
+        sum(a * g(xm, ym, cx, cy, sx, sy) for (a, cx, cy, sx, sy) in offsets) +
+            0.17 * g(xm, ym, -2.0, 95.0, 34.0, 10.0) * sin((xm + ym) / 4.0) * cos((xm - ym) / 5.0)
+    end for (xi, yi) in zip(x, y)]
+    peak = maximum(abs, vals)
+    (max_hz / max(peak, 1e-9)) .* vals
+end
+
+function rapid_gre_recap()
+    scanner = Scanner(limits=HardwareLimits(B0=3.0, B1=20e-6, Gmax=30e-3, Smax=180.0,
+        ADC_Δt=1e-6, DUR_Δt=10e-6, GR_Δt=10e-6, RF_Δt=1e-6,
+        RF_dead_time=120e-6, RF_ring_down_time=50e-6, ADC_dead_time=10e-6))
+    base = brain_phantom2D(ss=6)
+    base.Δw .= 2π .* realistic_b0_hz(base.x, base.y; max_hz=170.0)
+    n0 = length(base.x)
+    L_slice = 10e-3
+    n_img, n_adc, fov = 64, 128, 0.256
+    dx_vox = fov / n_img
+    TR = 7.5e-3
+    raster = scanner.limits.DUR_Δt
+
+    exc = PulseDesigner.build_sinc_pulse(deg2rad(20); duration=0.65e-3,
+        time_bw_product=4.0, slice_thickness=L_slice, apodization=0.5, use=Excitation(), sys=scanner)
+    az = area(exc.GR[3, 2])
+    bssfp_kern = SBB.bssfp_readout_kernel((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az))
+    gre_p = SBB.gre_readout_kernel((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az), rewind_m0=false).readout(0)
+    mx_unbal = sum(area(gre_p.GR[1, b]) for b in 1:length(gre_p))
+    sgre_z = SBB.sgre_base((2fov, fov), (n_adc, n_img), scanner, 1 / (n_adc * 2.5e-6);
+        fixed_area=(0.0, 0.0, az), spoil_area=(mx_unbal + (1.5 / dx_vox) / γ, 0.0, (4.0 / L_slice) / γ))
+
+    function make_z_phantom(nz_val)
+        nz_val == 1 && return base
+        dz_v = L_slice / nz_val
+        zv = collect(range(-L_slice/2 + dz_v/2, L_slice/2 - dz_v/2; length=nz_val))
+        Phantom(x=repeat(base.x; outer=nz_val), y=repeat(base.y; outer=nz_val),
+            z=repeat(zv; inner=n0), ρ=repeat(base.ρ ./ nz_val; outer=nz_val),
+            T1=repeat(base.T1; outer=nz_val), T2=repeat(base.T2; outer=nz_val),
+            Δw=repeat(base.Δw; outer=nz_val))
+    end
+
+    function build_one_tr(ro_fn, line::Int, phi::Real; scale=1.0, is_acq=true)
+        e = deepcopy(exc[1])
+        rf_ev = e.RF[1, 1]
+        e.RF[1, 1] = RF(rf_ev.A .* scale, rf_ev.T, rf_ev.Δf, rf_ev.delay, rf_ev.center, Float64(phi), rf_ev.use)
+        ro = deepcopy(ro_fn(line))
+        adc_b = only(findall(is_ADC_on, ro.ADC))
+        if is_acq
+            ro.ADC[adc_b].ϕ = Float64(phi)
+        else
+            ro.ADC[adc_b] = ADC(0, 0.0)
+        end
+        shot = e + ro
+        d_after = round_to_raster(TR - dur(shot), raster)
+        d_after > 0 && (shot += PulseDesigner.build_delay(d_after; sys=scanner))
+        shot
+    end
+
+    function build_sbb_seq(mode::Symbol, ro_fn; n_dummy=100)
+        seq = Sequence(scanner)
+        lines = vcat(fill(0, n_dummy), collect(-n_img÷2 : n_img÷2 - 1))
+        phi = 0.0
+        for (idx, line) in enumerate(lines)
+            is_acq = idx > n_dummy
+            if mode === :bssfp
+                phi = iseven(idx) ? π : 0.0
+            elseif mode === :grad_spoil
+                phi = 0.0
+            elseif mode === :rf_spoil
+                phi = idx == 1 ? 0.0 : mod(phi + (idx - 1) * deg2rad(117.0), 2π)
+            end
+            scale = (mode === :bssfp && idx <= 20) ? (idx / 20) : 1.0
+            seq += build_one_tr(ro_fn, line, phi; scale, is_acq)
+        end
+        seq
+    end
+
+    obj_nz64 = make_z_phantom(64)
+    results = map(((:bssfp, base, build_sbb_seq(:bssfp, bssfp_kern.readout; n_dummy=90)),
+                   (:grad_spoil, obj_nz64, build_sbb_seq(:grad_spoil, sgre_z; n_dummy=100)),
+                   (:rf_spoil, obj_nz64, build_sbb_seq(:rf_spoil, sgre_z; n_dummy=100)))) do (_, ph, seq)
+        raw = simulate(ph, seq, scanner; verbose=false, sim_params=Dict{String,Any}(
+            "gpu" => false, "Nthreads" => max(4, Threads.nthreads()), "precision" => "f32", "Δt" => 200e-6, "Δt_rf" => 50e-6))
+        spec = reduce(vcat, permutedims(vec(p.data)) for p in raw.profiles)
+        crop = (n_adc - n_img) ÷ 2 .+ (1:n_img)
+        img = abs.(fftshift(ifft(ifftshift(spec)))[:, crop])
+        (; img, p98=sort(vec(img))[round(Int, 0.98 * length(img))])
+    end
+    common_max = maximum(r.p98 for r in results)
+    [quant(r.img, common_max) for r in results]
+end
+
+recap_brains = rapid_gre_recap()
+
+lecture8_data = Dict(
+    "recapBrains" => recap_brains,
+    "n" => N,
+    "brain" => picture(image),
+    "encoding" => encoding,
+    "coils" => coils,
+    "coilUnfold" => coil_unfold,
+    "sampling" => sampling,
+    "incoh1" => Dict("mask" => quant(incoh1_mask), "image" => picture(single_adj(incoh1_mask))),
+    "incoh2" => Dict("mask" => quant(incoh2_mask), "psf" => picture(psf(incoh2_mask); vmax=0.1), "image" => picture(single_adj(incoh2_mask))),
+    "masks" => mask_frames,
+    "golden" => Dict(
+        "radial" => Dict("unif" => radial_unif_frames, "gold" => radial_gold_frames),
+        "spiral" => Dict("unif" => spiral_unif_frames, "gold" => spiral_gold_frames),
+    ),
+    "compression" => compression,
+    "regularization" => regularization,
+    "regByTraj" => Dict(
+        "cartesian"   => Dict("label" => "4× Cartesian VD", "directNRMSE" => cart_direct_nrmse, "frames" => regularization),
+        "radial_unif" => Dict("label" => "4× Uniform radial (38 spokes)", "directNRMSE" => rad4_unif_prob.dir_nrmse, "frames" => reg_radial_unif),
+        "radial_gold" => Dict("label" => "4× Golden radial (38 spokes)", "directNRMSE" => rad4_gold_prob.dir_nrmse, "frames" => reg_radial_gold),
+        "spiral_unif" => Dict("label" => "4× Uniform spiral (6 interleaves)", "directNRMSE" => spi4_unif_prob.dir_nrmse, "frames" => reg_spiral_unif),
+        "spiral_gold" => Dict("label" => "4× Golden spiral (6 interleaves)", "directNRMSE" => spi4_gold_prob.dir_nrmse, "frames" => reg_spiral_gold),
+    ),
+    "history" => fista_history.frames,
+    "sense" => sense_frames,
+    "validation" => Dict(
+        "coilRelativeError" => coil_agreement,
+        "nufftRelativeError" => nufft_agreement,
+        "noiselessSense4NRMSE" => norm(noiseless_sense4.image - image) / norm(image),
+        "noisySense4NRMSE" => sense_frames[3]["nrmse"],
+        "fistaCartNRMSE" => round(fista_history.nrmse; digits=4),
+        "fistaRadialUnifNRMSE" => reg_radial_unif[4]["nrmse"],
+        "fistaRadialGoldNRMSE" => reg_radial_gold[4]["nrmse"],
+        "fistaSpiralUnifNRMSE" => reg_spiral_unif[4]["nrmse"],
+        "fistaSpiralGoldNRMSE" => reg_spiral_gold[4]["nrmse"],
+        "unregCSNRMSE" => regularization[1]["nrmse"],
+    ),
+)
+```
+
+# Short TR requires control of spin history {#rapid-gre-recap .lesson}
+
+```{=html}
+<div class="figure-row three">
+<div><p class="figure-label">bSSFP</p><div id="recap-bssfp" class="chart"></div><div class="recap-pros-cons" style="width: fit-content; margin: 12px auto 0;"><div><span class="pro">+</span>High SNR</div><div><span class="neutral">•</span>Mixed <i>T</i><sub>1</sub>/<i>T</i><sub>2</sub> contrast</div><div><span class="con">−</span>Off-resonance banding</div></div></div>
+<div><p class="figure-label">Gradient-spoiled GRE</p><div id="recap-gradient" class="chart"></div><div class="recap-pros-cons" style="width: fit-content; margin: 12px auto 0;"><div><span class="pro">+</span>Robust to Δ<i>B</i><sub>0</sub></div><div><span class="pro">+</span>Higher SNR than RF-spoiled</div><div><span class="neutral">•</span>Mixed <i>T</i><sub>1</sub>/<i>T</i><sub>2</sub> contrast</div><div><span class="con">−</span>Motion-sensitive</div></div></div>
+<div><p class="figure-label">RF-spoiled GRE</p><div id="recap-rf" class="chart"></div><div class="recap-pros-cons" style="width: fit-content; margin: 12px auto 0;"><div><span class="pro">+</span>Robust to Δ<i>B</i><sub>0</sub></div><div><span class="neutral">•</span>Pure <i>T</i><sub>1</sub> contrast</div><div><span class="con">−</span>Lowest signal (SNR)</div></div></div>
+</div>
+```
+
+::: {.fragment .recap-question style="margin-top: 12px;"}
+How did we reduce TR?
+:::
+
+::: {.fragment .recap-question style="margin-top: 8px;"}
+Why did we reduce TR?
+:::
+
+# Last time we reduced TR; today we reduce the number of shots {#recap .lesson}
+
+```{=html}
+<div class="equation large shot-time-equation">
+  <span class="math inline">T_{\mathrm{acq}} \approx</span>
+  <span class="shot-time-term">
+    <span class="math inline">N_{\mathrm{shots}}</span>
+    <span class="shot-time-annotation fragment" data-fragment-index="0"><span class="shot-time-arrow">↑</span><strong>Lecture 8</strong></span>
+  </span>
+  <span class="math inline">\times</span>
+  <span class="shot-time-term">
+    <span class="math inline">\mathrm{TR}</span>
+    <span class="shot-time-annotation"><span class="shot-time-arrow">↑</span><span>Lecture 7</span></span>
+  </span>
+</div>
+```
+
+```{julia}
+scan_sys = Scanner(limits=HardwareLimits(Gmax=20e-3, Smax=40.0,
+    RF_dead_time=0.0, RF_ring_down_time=0.0, ADC_dead_time=0.0))
+exc_l4 = PulseDesigner.build_sinc_pulse(π/4; duration=1e-3, time_bw_product=4.0,
+    slice_thickness=10e-3, apodization=0.5, use=Excitation(), sys=scan_sys)
+dk_l4 = 1 / 0.24
+scan_seq = cartesian_line(-16dk_l4, scan_sys; excitation=exc_l4, nx=32, fov=0.24, dwell=5e-6, tr=10e-3) +
+           cartesian_line(-15dk_l4, scan_sys; excitation=exc_l4, nx=32, fov=0.24, dwell=5e-6, tr=10e-3)
+scan_p = clean_seq_plot(scan_seq)
+rf_centers = only(filter(t -> get(t, :name, "") == "RF_center", scan_p.data)).x
+b1_y = only(filter(t -> get(t, :name, "") == "B₁", scan_p.data)).y
+half_b1 = maximum(v for v in b1_y if v isa Number && isfinite(v)) / 2
+gx_tr = only(filter(t -> get(t, :name, "") == "Gx", scan_p.data))
+ro_ends = [begin
+    pos = findlast(i -> (gx_tr.x[i] isa Real) && (gx_tr.y[i] isa Real) &&
+        isfinite(gx_tr.x[i]) && isfinite(gx_tr.y[i]) &&
+        t0 <= gx_tr.x[i] < t0 + 10 && gx_tr.y[i] > 1, eachindex(gx_tr.x))
+    z = pos === nothing ? nothing : findfirst(i -> i > pos && (gx_tr.x[i] isa Real) && (gx_tr.y[i] isa Real) &&
+        isfinite(gx_tr.x[i]) && isfinite(gx_tr.y[i]) &&
+        abs(gx_tr.y[i]) < 1e-6, eachindex(gx_tr.x))
+    z === nothing ? t0 + 4.5 : Float64(gx_tr.x[z])
+end for t0 in (0.0, 10.0)]
+spoil_windows = [(ro_ends[1], 10.0), (ro_ends[2], 20.0)]
+bios_plot(scan_p.data; height=375, font_size=19, template=scan_p.layout.template,
+    margin=attr(l=65, r=25, t=58, b=56),
+    xaxis=bios_axis(title="Time (ms)", range=[0, 1e3 * dur(scan_seq)]),
+    yaxis=bios_axis(range=[-22, 28]),
+    legend=attr(orientation="h", x=0, y=1.18, font=attr(size=18)),
+    shapes=[attr(type="rect", xref="x", yref="paper", x0=x0, x1=x1, y0=0, y1=1,
+        fillcolor="rgba(42, 127, 184, 0.13)", line=attr(color="rgba(42, 127, 184, 0.45)", width=1.2, dash="dot"),
+        layer="below") for (x0, x1) in spoil_windows],
+    annotations=[
+        attr(xref="x", yref="y", x=rf_centers[2], y=half_b1, axref="x", ayref="y", ax=rf_centers[1], ay=half_b1,
+            text="", showarrow=true, arrowhead=2, startarrowhead=2, arrowside="end+start",
+            arrowcolor=BIOS_COLORS.ink, arrowwidth=3),
+        attr(xref="x", yref="y", x=(rf_centers[1] + rf_centers[2]) / 2, y=half_b1, yshift=12, yanchor="bottom",
+            text="TR", showarrow=false, font=attr(size=22, color=BIOS_COLORS.ink)),
+        (attr(xref="x", yref="y", x=(x0 + x1) / 2, y=-11,
+            text="Spoiling /<br>balancing", showarrow=false,
+            font=attr(size=17, color=BIOS_COLORS.blue)) for (x0, x1) in spoil_windows)...,
+    ])
+```
+
+# Acceleration reduces acquisition time {#acceleration}
+
+:::: {.columns .acceleration-intro}
+::: {.column width="50%"}
+
+**Acceleration factor:**
+
+$$R = \frac{T_{\mathrm{full}}}{T_{\mathrm{acc}}}$$
+
+:::
+::: {.column width="50%" .comic-col}
+![](figures/mri-slow-comic.png){height=420px fig-alt="Miki Lustig comic: MRI is slow because Nyquist requires more data"}
+:::
+::::
+
+::: {.slide-reference}
+[Miki Lustig · MRI comics](https://people.eecs.berkeley.edu/~mlustig/comics0.html)
+:::
+
+# Undersampling produces trajectory-dependent aliasing {#sampling-psf .lesson}
+
+```{=html}
+<div class="sampling-comparison">
+ <div></div>
+ <div class="figure-label">Cartesian<div class="figure-sub" id="cartesian-count"></div></div>
+ <div class="figure-label">Radial<div class="figure-sub" id="radial-count"></div></div>
+ <div class="figure-label">Spiral<div class="figure-sub" id="spiral-count"></div></div>
+ <div class="row-label">PSF</div><div id="cartesian-psf" class="chart"></div><div id="radial-psf" class="chart"></div><div id="spiral-psf" class="chart"></div>
+ <div class="row-label">Image</div><div id="cartesian-image" class="chart"></div><div id="radial-image" class="chart"></div><div id="spiral-image" class="chart"></div>
+</div>
+<div id="sampling-control" class="control half-slider show-steps"></div>
+```
+
+# SENSE: Coils provide spatial information to separate aliased replicas {#coil-unfolding .lesson}
+
+```{=html}
+<div class="coil-unfolding">
+ <div></div>
+ <div class="figure-label">Coil 1</div>
+ <div class="figure-label">Coil 2</div>
+ <div class="figure-label">Unfold with known sensitivities</div>
+ <div class="row-label">Full FOV</div>
+ <div id="unfold-top-full" class="chart"></div>
+ <div id="unfold-bot-full" class="chart"></div>
+ <div class="unfold-math">
+  <span class="math display">\begin{aligned}
+  I_1 &= S_1({\color{#2a7fb8}A})\,m_{\color{#2a7fb8}A} + S_1({\color{#e9782d}B})\,m_{\color{#e9782d}B} \\
+  I_2 &= S_2({\color{#2a7fb8}A})\,m_{\color{#2a7fb8}A} + S_2({\color{#e9782d}B})\,m_{\color{#e9782d}B}
+  \end{aligned}</span>
+ </div>
+ <div class="row-label">2× aliased</div>
+ <div id="unfold-top-alias" class="chart"></div>
+ <div id="unfold-bot-alias" class="chart"></div>
+ <div id="unfold-recon" class="chart"></div>
+</div>
+```
+
+::: {.slide-reference}
+[MRIQuestions](https://mriquestions.com/how-is-pi-different.html) · [Pruessmann et al. (1999)](https://doi.org/10.1002/(SICI)1522-2594(199911)42:5%3C952::AID-MRM16%3E3.0.CO;2-S)
+:::
+
+# KomaMRI simulates multi-coil arrays via Scanner.receiver {#scanner-object .lesson .smaller}
+
+```{=html}
+<div class="scanner-visual">
+ <div><div class="figure-label">Object <span class="math inline">m(\boldsymbol{x})</span></div><div id="scanner-m" class="chart"></div></div>
+ <div class="vis-op">×</div>
+ <div><div class="figure-label">Sensitivity <span class="math inline">S_c(\boldsymbol{x})</span></div><div id="scanner-s" class="chart"></div></div>
+ <div class="vis-op">=</div>
+ <div><div class="figure-label">Coil view <span class="math inline">S_c(\boldsymbol{x})\,m(\boldsymbol{x})</span></div><div id="scanner-mc" class="chart"></div></div>
+</div>
+```
+
+::: {.code-bar}
+```julia
+# Analytical (birdcage rungs) or arbitrary gridded coil maps:
+sys = Scanner(; receiver = BirdcageCoilSens(ncoils=8, radius=0.18))
+sys = Scanner(; receiver = ArbitraryCoilSens(x, y, z, coil_sens))
+```
+:::
+
+- Extensible `Scanner` type: `HardwareLimits`, `gradient`, `receiver`, and `transmitter`.
+- Supports HDF5 `.sys` I/O via `read_scanner` and `write_scanner`.
+
+::: {.slide-reference}
+[KomaMRI: Scanner and receive models](https://juliahealth.org/KomaMRI.jl/stable/reference/2-koma-base)
+:::
+
+# Each coil will get its own signal {#multicoil-simulation .lesson}
+
+::: {.code-bar}
+```julia
+raw = simulate(obj, seq, Scanner(; receiver = BirdcageCoilSens(ncoils=8, radius=0.18)))
+```
+:::
+
+```{=html}
+<div class="figure-row three">
+ <div><div class="figure-label">Sensitivity <span class="math inline">S_c(\boldsymbol{x})</span></div><div id="channel-magnitude" class="chart"></div></div>
+ <div><div class="figure-label">Coil-weighted “image” <span class="math inline">S_c(\boldsymbol{x})\,m(\boldsymbol{x})</span></div><div id="channel-image" class="chart"></div></div>
+ <div><div class="figure-label">Acquired signal <span class="math inline">s_c(t)</span></div><div id="channel-signal" class="chart"></div></div>
+</div>
+<div id="channel-control" class="control short half-slider show-steps"></div>
+```
+
+::: {.slide-reference}
+[KomaMRI: Accelerated MRI with SENSE](https://juliahealth.org/KomaMRI.jl/stable/tutorial/gen-11-MultiCoil)
+:::
+
+# The forward problem can be interpreted as a linear system {#fourier-sampling .lesson}
+
+::: {.equation}
+$\boldsymbol{s}_c = \mathbf{U}\,\mathbf{F}\,\mathbf{S}_c\boldsymbol{m} + \boldsymbol{n}_c, \quad c \in \{1, \dots, N_c\}$
+:::
+
+```{=html}
+<div class="figure-row four">
+ <div><div class="figure-label">Image</div><div id="forward-image" class="chart"></div><div class="operator"><span class="math inline">\boldsymbol{m}</span></div></div>
+ <div><div class="figure-label">Stacked images per coil</div><div id="forward-coil" class="chart"></div><div class="operator"><span class="math inline">\mathbf{S}_c\boldsymbol{m}</span></div></div>
+ <div><div class="figure-label">Stacked k-spaces per coil</div><div id="forward-fourier" class="chart"></div><div class="operator"><span class="math inline">\mathbf{F}\mathbf{S}_c\boldsymbol{m}</span></div></div>
+ <div><div class="figure-label">Stacked undersampled k-spaces per coil</div><div id="forward-samples" class="chart"></div><div class="operator"><span class="math inline">\mathbf{U}\mathbf{F}\mathbf{S}_c\boldsymbol{m}</span></div></div>
+</div>
+```
+
+::: {.fragment .recap-question}
+What are the assumptions here?
+:::
+
+# Stacking the channels gives one linear encoding operator {#encoding-operator .lesson}
+
+::: {style="height: 384px; overflow: hidden; display: flex; align-items: center; justify-content: center; margin: 0 auto 4px;"}
+![](figures/encoding-operator.png){height=429px .encoding-diagram .nostretch style="height: 429px; width: auto; max-width: none; max-height: none; margin: 0;" fig-alt="Block-matrix structure of the multi-coil encoding operator E = U F S mapping magnetization m to acquired signals s per coil"}
+:::
+
+::: {.takeaway style="margin: 2px 0 6px;"}
+Linear operators map math directly to code without forming dense matrices
+:::
+
+::: {.code-bar style="max-width: 820px; margin: 0 auto;"}
+```julia
+using MRIReco # MRIOperators.jl · GPU-ready via GPUArrays.jl
+S = SensitivityOp(reshape(sensMaps, N^2, Nc))
+F = FFTOp(ComplexF64; shape=(N, N))            # or NFFTOp
+U = SamplingOp(ComplexF64; pattern=idx, shape=(N, N))
+E = DiagOp(U ∘ F, Nc) * S
+s_pred = E * vec(m)                            # forward operator
+m_adj  = reshape(E' * s, N, N)                 # adjoint (≠ E⁻¹ s)
+```
+:::
+
+::: {.slide-reference}
+[MRIReco.jl](https://github.com/MagneticResonanceImaging/MRIReco.jl)
+:::
+
+# Parallel imaging unfolds aliasing, but noise grows at high R {#joint-reconstruction .lesson}
+
+:::: {.sense-top}
+::: {.sense-left}
+::: {.sense-obj}
+$$\min_{\boldsymbol{m}}\;\tfrac{1}{2}\left\|\mathbf{E}\boldsymbol{m} - \boldsymbol{s}\right\|_2^2$$
+:::
+```julia
+s = E * vec(m) .+ σ * randn(ComplexF64, length(s))  # 8-coil data + AWGN
+solver = createLinearSolver(CGNR, E)                # Conjugate Gradient
+m_sense = solve!(solver, s)                         # unregularized SENSE
+```
+:::
+::: {.sense-eq}
+$$\mathrm{SNR}_{\mathrm{acc}} = \frac{\mathrm{SNR}_{\mathrm{full}}}{g\sqrt{R}}$$
+:::
+::::
+
+```{=html}
+<div class="figure-row three">
+ <div><div class="figure-label" id="sense-sos-label">4× aliased SoS</div><div id="joint-sos" class="chart"></div></div>
+ <div><div class="figure-label">SENSE reconstruction</div><div id="joint-recon" class="chart"></div></div>
+ <div><div class="figure-label">Noise amplification (<i>g</i>-factor)</div><div id="joint-gmap" class="chart"></div></div>
+</div>
+<div id="joint-control" class="control short half-slider show-steps"></div>
+```
+
+::: {.slide-reference}
+[Pruessmann et al. (1999)](https://doi.org/10.1002/(SICI)1522-2594(199911)42:5%3C952::AID-MRM16%3E3.0.CO;2-S) · [KomaMRI SENSE](https://juliahealth.org/KomaMRI.jl/stable/tutorial/gen-11-MultiCoil)
+:::
+
+# How do we accelerate further without blowing up the noise? {#transition-cs .center .transition-slide}
+
+# <span style="text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 3px;">Incoherent</span> sampling makes aliasing look like noise {#incoherence .lesson}
+
+```{=html}
+<div class="incoherence-comparison">
+ <div></div>
+ <div class="figure-label">Periodic 2×</div>
+ <div class="figure-label">Variable-density random 2×</div>
+ <div class="row-label">k-space</div>
+ <div id="coherent-mask" class="chart"></div>
+ <div id="incoherent-mask" class="chart"></div>
+ <div class="row-label">Image</div>
+ <div id="coherent-image" class="chart"></div>
+ <div id="incoherent-image" class="chart"></div>
+</div>
+```
+
+# Variable-density Cartesian sampling preserves the k-space center {#cartesian-random .lesson}
+
+```{=html}
+<div class="figure-row three">
+ <div><div class="figure-label">Acquired phase encodes</div><div id="vd-mask" class="chart"></div></div>
+ <div><div class="figure-label">Point spread function</div><div id="vd-psf" class="chart"></div></div>
+ <div><div class="figure-label">Direct zero-filled reconstruction</div><div id="vd-image" class="chart"></div></div>
+</div>
+<div id="vd-control" class="control short show-steps"></div>
+```
+
+# 2D random sampling makes aliasing truly noise-like {#undersampling-2d .lesson}
+
+```{=html}
+<div class="figure-row three">
+ <div><div class="figure-label">2D variable-density mask (2×)</div><div id="u2d-mask" class="chart"></div></div>
+ <div><div class="figure-label">Point spread function</div><div id="u2d-psf" class="chart"></div></div>
+ <div><div class="figure-label">Direct zero-filled reconstruction</div><div id="u2d-image" class="chart"></div></div>
+</div>
+```
+
+::: {.fragment .recap-question}
+Is this sampling pattern possible for 2D Cartesian imaging?
+:::
+
+# Golden-angle matches uniform coverage for any consecutive subset {#golden-angle .lesson}
+
+```{=html}
+<div class="golden-layout">
+ <div class="golden-comparison">
+  <div></div>
+  <div class="figure-label" id="golden-unif-label">Uniform (fixed R)</div>
+  <div class="figure-label" id="golden-gold-label">Golden-angle (first N shots)</div>
+  <div class="row-label">k-space</div>
+  <div id="golden-unif-k" class="kchart"></div>
+  <div id="golden-gold-k" class="kchart"></div>
+  <div class="row-label" id="golden-recon-row-label">NUFFT</div>
+  <div id="golden-unif-image" class="chart"></div>
+  <div id="golden-gold-image" class="chart"></div>
+ </div>
+ <div class="golden-sidebar">
+  <div id="golden-control" class="control show-steps"></div>
+  <ul style="font-size:28px; line-height:1.35; text-align:left; margin:8px 0 0 1em; color:#212529;">
+   <li>Golden-angle sampling enables retrospective binning and dynamic MRI without fixing <i>R</i> ahead of time.</li>
+  </ul>
+ </div>
+</div>
+```
+
+::: {.slide-reference}
+Radial: [Winkelmann et al. (2007)](https://pubmed.ncbi.nlm.nih.gov/17243585/) · Spiral: [Li et al. (2015)](https://cds.ismrm.org/protected/15MProceedings/PDFfiles/2448.pdf)
+:::
+
+# <span style="text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 3px;">Compressed sensing</span> formalized recovery from incomplete Fourier data {#cs-theory .lesson .smaller style="--r-heading1-size: 40px;"}
+
+::: {.figure-row .three .cs-founders}
+::: {.portrait-card}
+![](figures/david-donoho.webp){fig-alt="David Donoho, official Stanford Statistics faculty portrait"}
+
+**David Donoho**
+:::
+::: {.portrait-card}
+![](figures/emmanuel-candes.webp){fig-alt="Emmanuel Candès, official Stanford Statistics faculty portrait"}
+
+**Emmanuel Candès**
+:::
+::: {.portrait-card}
+![](figures/terence-tao.jpg){fig-alt="Terence Tao, portrait from his UCLA Mathematics homepage"}
+
+**Terence Tao**
+:::
+:::
+
+- **Donoho (2006):** compressed sensing of sparse and compressible signals.
+- **Candès, Romberg & Tao (2006):** recovery from incomplete Fourier measurements.
+
+::: {.slide-reference}
+[Candès, Romberg & Tao, *IEEE TIT* (2006)](https://doi.org/10.1109/TIT.2005.862083) · [Donoho, *IEEE TIT* (2006)](https://doi.org/10.1109/TIT.2006.871582) · Portraits: [Stanford](https://statistics.stanford.edu/people/david-donoho), [Stanford](https://statistics.stanford.edu/people/emmanuel-j-candes), [UCLA](https://www.math.ucla.edu/~tao/)
+:::
+
+# Sparse MRI brought compressed sensing into MR reconstruction {#sparse-mri .lesson .smaller}
+
+:::: {.columns .v-center}
+::: {.column width="58%"}
+::: {.sparse-portrait style="margin-top: 0; margin-bottom: 24px;"}
+![](figures/miki-lustig.jpg){.nostretch fig-alt="Michael Lustig, official UC Berkeley faculty portrait"}
+
+**Michael Lustig**
+:::
+
+- **Lustig, Donoho & Pauly (2007):** *Sparse MRI*
+- **Deeper treatment:** [EE369C Medical Image Reconstruction](https://web.stanford.edu/class/ee369c/)
+:::
+::: {.column width="42%" .sparse-fig-col}
+![](figures/sparse-mri-fig2.png){height=505px .sparse-fig2 .nostretch fig-alt="Figure 2 from Lustig, Donoho and Pauly (2007) showing 1D sparse spikes, equispaced versus random 8-fold undersampling, thresholding, PSF interference calculation, and iterative interference subtraction"}
+:::
+::::
+
+::: {.slide-reference}
+[Lustig, Donoho & Pauly, *MRM* (2007)](https://doi.org/10.1002/mrm.21391), Fig. 2 · [Portrait: UC Berkeley EECS](https://www2.eecs.berkeley.edu/Faculty/Homepages/mlustig.html)
+:::
+
+# Key insight: MR images are <span style="text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 3.5px;">compressible</span> (sparse) {#wavelet-compression}
+
+```{=html}
+<div class="figure-row three">
+ <div><div class="figure-label">Retained coefficients <span class="figure-sub">(3-level db4)</span></div><div id="compression-coefficients" class="chart"></div></div>
+ <div><div class="figure-label">Reconstructed image</div><div id="compression-image" class="chart"></div></div>
+ <div><div class="figure-label">Difference from reference <span class="figure-sub">(0–0.3)</span></div><div id="compression-error" class="chart"></div></div>
+</div>
+<div id="compression-control" class="control short show-steps"></div>
+```
+
+::: {.fragment style="font-size: 28px; line-height: 1.35; width: fit-content; margin: 12px auto 0;"}
+- **JPEG (1992):** DCT
+- **JPEG 2000 (2000):** biorthogonal wavelets
+:::
+
+::: {.slide-reference}
+[Skodras et al., *IEEE SPM* (2001)](https://doi.org/10.1109/79.952804)
+:::
+
+# Compressed sensing combines sparsity, incoherence, and nonlinear recovery {#cs-ingredients .lesson style="--r-heading1-size: 38px;"}
+
+:::: {.columns style="display: flex; align-items: center; justify-content: center; gap: 36px; margin-top: 6px;"}
+::: {.column width="44%" .figure-centered}
+![](figures/cs-recipe-comic.png){height=490px .nostretch style="height: 490px; width: auto; margin: 0 auto;" fig-alt="Miki Lustig comic illustrating sparsity, nonuniform sampling and nonlinear reconstruction as the compressed-sensing recipe"}
+:::
+::: {.column width="56%"}
+```{=html}
+<div style="display: grid; grid-template-columns: 32px 232px 232px; gap: 10px 22px; justify-content: center; align-items: center;">
+ <div></div>
+ <div class="figure-label" style="margin: 0; font-size: 22px;">Direct NUFFT</div>
+ <div class="figure-label" style="margin: 0; font-size: 22px;">Compressed sensing</div>
+ <div class="row-label" style="font-size: 22px;">4× Radial</div>
+ <div id="cs-ex-rad-nufft" class="chart" style="width: 232px; height: 232px; margin: 0 auto;"></div>
+ <div id="cs-ex-rad-cs" class="chart" style="width: 232px; height: 232px; margin: 0 auto;"></div>
+ <div class="row-label" style="font-size: 22px;">4× Spiral</div>
+ <div id="cs-ex-spi-nufft" class="chart" style="width: 232px; height: 232px; margin: 0 auto;"></div>
+ <div id="cs-ex-spi-cs" class="chart" style="width: 232px; height: 232px; margin: 0 auto;"></div>
+</div>
+```
+:::
+::::
+
+::: {.slide-reference}
+[Miki Lustig · MRI comics](https://people.eecs.berkeley.edu/~mlustig/comics0.html) · [Lustig et al., *MRM* (2007)](https://doi.org/10.1002/mrm.21391)
+:::
+
+# <span style="text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 3px;">Regularized least squares</span> balances data consistency and image priors {#regularizers .lesson style="--r-heading1-size: 40px;"}
+
+::: {.objective}
+$$\min_{\boldsymbol{m}}\;
+\underbrace{\tfrac12\left\|\mathbf{E}\boldsymbol{m}-\boldsymbol{s}\right\|_2^2}_{\text{data consistency}}
++\lambda\underbrace{\mathcal{R}(\boldsymbol{m})}_{\text{image prior}}$$
+:::
+
+```{=html}
+<div class="figure-row three">
+ <div><div class="figure-label">Wavelet ℓ₁</div><div id="prior-wavelet" class="chart"></div></div>
+ <div><div class="figure-label">Total variation (spatial gradient)</div><div id="prior-tv" class="chart"></div></div>
+ <div><div class="figure-label">Image-domain ℓ₂ (energy)</div><div id="prior-energy" class="chart"></div></div>
+</div>
+```
+
+::: {.principles}
+::: {style="flex: 1.25;"}
+$\mathcal{R}(\boldsymbol{m})=\|\mathbf{W}\boldsymbol{m}\|_1$
+
+[`TransformedRegularization(L1Regularization(λ), W)`]{.mri-code}\
+[`bart pics -R W:7:0:λ`]{.bart-code}
+:::
+::: {style="flex: 1.35;"}
+[$\mathcal{R}(\boldsymbol{m})=\sum_i\sqrt{|(\mathbf{D}_x\boldsymbol{m})_i|^2+|(\mathbf{D}_y\boldsymbol{m})_i|^2}$]{style="white-space: nowrap; font-size: 21px;"}
+
+[`TVRegularization(λ; shape)`]{.mri-code}\
+[`bart pics -R T:7:0:λ`]{.bart-code}
+:::
+::: {style="flex: 0.70;"}
+$\mathcal{R}(\boldsymbol{m})=\|\boldsymbol{m}\|_2^2$
+
+[`L2Regularization(λ)`]{.mri-code}\
+[`bart pics -R Q:λ`]{.bart-code}
+:::
+:::
+
+::: {.slide-reference}
+[MRIReco.jl](https://github.com/MagneticResonanceImaging/MRIReco.jl) · [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl) · [BART](https://mrirecon.codeberg.page/)
+:::
+
+# How strongly should the prior act? {#choosing-lambda .smaller}
+
+:::: {.columns .lambda-intro}
+::: {.column width="48%"}
+![](figures/cs-lambda-comic.png){height=445px fig-alt="Miki Lustig comic asks how to choose the regularization parameter lambda in a sparse MRI reconstruction"}
+:::
+::: {.column width="52%"}
+
+$$\min_{\boldsymbol{m}}\;
+\tfrac12\left\|\mathbf{E}\boldsymbol{m}-\boldsymbol{s}\right\|_2^2
++\lambda\mathcal{R}(\boldsymbol{m})$$
+
+- **Small $\lambda$:** more data consistency (noise & aliasing)
+- **Large $\lambda$:** stronger prior (blurred details)
+:::
+::::
+
+::: {.slide-reference}
+[Miki Lustig · MRI comics](https://people.eecs.berkeley.edu/~mlustig/comics0.html)
+:::
+
+# Regularization balances artifacts against lost detail {#regularization-strength .lesson}
+
+<p id="lambda-subtitle" class="prior-subtitle">Compressed sensing (wavelet ℓ₁ + TV) · 8 coils · 4× acceleration</p>
+
+```{=html}
+<div class="figure-row three">
+ <div><div class="figure-label">Reference</div><div id="lambda-reference" class="chart"></div></div>
+ <div><div class="figure-label">Reconstruction</div><div id="lambda-image" class="chart"></div></div>
+ <div><div class="figure-label">Image error <span class="figure-sub">(0–0.3)</span></div><div id="lambda-error" class="chart"></div></div>
+</div>
+<div id="lambda-control" class="control show-steps"></div>
+```
+
+# Non-differentiable priors require proximal solvers like FISTA or ADMM {#solvers .lesson}
+
+:::: {.fista-grid style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; margin: 14px 36px 12px; align-items: start;"}
+::: {.fista-step style="display: flex; flex-direction: column; gap: 54px; padding-top: 12px;"}
+::: {}
+[1. Data consistency – $\tfrac{1}{2}\|\mathbf{E}\boldsymbol{m}-\boldsymbol{s}\|_2^2$]{.card-title style="margin-bottom: 28px;"}
+
+$$\boldsymbol{q}^{k}=\boldsymbol{m}^{k}-\tau\mathbf{E}^{\mathrm{H}}(\mathbf{E}\boldsymbol{m}^{k}-\boldsymbol{s})$$
+:::
+::: {}
+[2. Proximal step – $\lambda\mathcal{R}(\boldsymbol{m})$]{.card-title style="margin-bottom: 28px;"}
+
+$$\boldsymbol{m}^{k+1}=\operatorname{prox}_{\alpha\mathcal{R}}(\boldsymbol{q}^{k}),\quad \alpha=\tau\lambda$$
+:::
+:::
+::: {.fista-step style="padding-top: 12px;"}
+[For $\mathcal{R}(\boldsymbol{m})=\|\mathbf{W}\boldsymbol{m}\|_1$:]{.card-title style="margin-bottom: 14px;"}
+
+::: {style="padding-left: 76px; box-sizing: border-box;"}
+$$\boldsymbol{m}^{k+1}=\mathbf{W}^{\mathrm{H}}\mathcal{S}_{\alpha}(\mathbf{W}\boldsymbol{q}^{k})$$
+:::
+
+```{=html}
+<div class="soft-thresh-box" style="width: 356px; height: 304px; margin: 8px auto 0;" role="img" aria-label="Square 1D plot of the soft-thresholding operator S_alpha(w) with dead zone from minus alpha to alpha and slope one outside">
+ <svg viewBox="0 0 356 304" style="width: 356px; height: 304px;">
+  <rect x="96" y="10" width="240" height="240" fill="#ffffff" stroke="#868e96" stroke-width="1.3"/>
+  <line x1="168" y1="10" x2="168" y2="250" stroke="#e9ecef" stroke-width="1"/>
+  <line x1="264" y1="10" x2="264" y2="250" stroke="#e9ecef" stroke-width="1"/>
+  <line x1="96" y1="82" x2="336" y2="82" stroke="#e9ecef" stroke-width="1"/>
+  <line x1="96" y1="178" x2="336" y2="178" stroke="#e9ecef" stroke-width="1"/>
+  <line x1="216" y1="10" x2="216" y2="250" stroke="#adb5bd" stroke-width="1.2"/>
+  <line x1="96" y1="130" x2="336" y2="130" stroke="#adb5bd" stroke-width="1.2"/>
+  <line x1="96" y1="250" x2="336" y2="10" stroke="#adb5bd" stroke-width="1.7" stroke-dasharray="5 5"/>
+  <polyline points="96,202 168,130 264,130 336,58" fill="none" stroke="#2a7fb8" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <line x1="168" y1="250" x2="168" y2="256" stroke="#495057" stroke-width="1.3"/>
+  <line x1="216" y1="250" x2="216" y2="256" stroke="#495057" stroke-width="1.3"/>
+  <line x1="264" y1="250" x2="264" y2="256" stroke="#495057" stroke-width="1.3"/>
+  <line x1="90" y1="82" x2="96" y2="82" stroke="#495057" stroke-width="1.3"/>
+  <line x1="90" y1="130" x2="96" y2="130" stroke="#495057" stroke-width="1.3"/>
+  <line x1="90" y1="178" x2="96" y2="178" stroke="#495057" stroke-width="1.3"/>
+ </svg>
+ <span class="st-tick st-xtick" style="left:168px; top:259px; font-size:18px;"><span class="math inline">-\alpha</span></span>
+ <span class="st-tick st-xtick" style="left:216px; top:259px; font-size:18px;"><span class="math inline">0</span></span>
+ <span class="st-tick st-xtick" style="left:264px; top:259px; font-size:18px;"><span class="math inline">\alpha</span></span>
+ <span class="st-tick st-ytick" style="top:82px; right:270px; font-size:18px;"><span class="math inline">\alpha</span></span>
+ <span class="st-tick st-ytick" style="top:130px; right:270px; font-size:18px;"><span class="math inline">0</span></span>
+ <span class="st-tick st-ytick" style="top:178px; right:270px; font-size:18px;"><span class="math inline">-\alpha</span></span>
+ <span class="st-xtitle" style="left:216px; top:283px; font-size:21px;"><span class="math inline">w</span></span>
+ <span class="st-ytitle" style="left:24px; top:130px; font-size:21px;"><span class="math inline">\mathcal{S}_\alpha(w)</span></span>
+</div>
+```
+:::
+::::
+
+::: {.code-bar}
+```julia
+W = WaveletOp(ComplexF64; shape=(N, N))
+reg = TransformedRegularization(L1Regularization(λ), W)
+solver = createLinearSolver(FISTA, E; reg)   # swap solver: CGNR, FISTA, or ADMM
+m_hat = solve!(solver, s)
+```
+:::
+
+::: {.slide-reference}
+[RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl) · [CG (1952)](https://doi.org/10.6028/jres.049.044) · [FISTA (2009)](https://doi.org/10.1137/080716542) · [ADMM (2011)](https://stanford.edu/~boyd/papers/admm_distr_stats.html)
+:::
+
+# CS progressively removes aliasing and restores detail {#fista-iterations .lesson}
+
+```{=html}
+<div class="figure-row three iteration-pictures">
+ <div><div class="figure-label">Current image <span class="math inline">\boldsymbol{m}^k</span></div><div id="iteration-image" class="chart"></div></div>
+ <div><div class="figure-label">Predicted samples <span class="math inline">\mathbf{E}\boldsymbol{m}^k</span></div><div id="iteration-predicted" class="chart"></div></div>
+ <div><div class="figure-label">Wavelet coefficients <span class="math inline">\mathbf{W}\boldsymbol{m}^k</span></div><div id="iteration-coefficients" class="chart"></div></div>
+</div>
+<div id="iteration-control" class="control short show-steps"></div>
+```
+
+# Accelerated MRI reconstruction in practice {#recon-pipeline .smaller}
+
+```{=html}
+<div style="display:flex; align-items:stretch; justify-content:center; gap:12px; margin:44px 0 32px;">
+ <div style="flex:0.9; border:2px solid #212529; border-radius:4px; padding:18px 10px; text-align:center; background:#fff; display:flex; flex-direction:column; justify-content:center;">
+  <div style="font-size:20px; font-weight:700; color:#212529;">1. Noise<br>prewhitening</div>
+ </div>
+ <div style="display:flex; align-items:center; font-size:26px; color:#212529;">→</div>
+ <div style="flex:0.9; border:2px solid #212529; border-radius:4px; padding:18px 10px; text-align:center; background:#fff; display:flex; flex-direction:column; justify-content:center;">
+  <div style="font-size:20px; font-weight:700; color:#212529;">2. Coil<br>compression</div>
+ </div>
+ <div style="display:flex; align-items:center; font-size:26px; color:#212529;">→</div>
+ <div style="flex:1.05; border:2px solid #212529; border-radius:4px; padding:18px 10px; text-align:center; background:#fff; display:flex; flex-direction:column; justify-content:center; gap:8px;">
+  <div style="font-size:20px; font-weight:700; color:#212529;">3. Coil estimation</div>
+  <div style="font-size:17px; color:#495057;">ESPIRiT, Walsh, SoS</div>
+ </div>
+ <div style="display:flex; align-items:center; font-size:26px; color:#212529;">→</div>
+ <div style="position:relative; flex:1.75; border:2.5px solid #2a7fb8; border-radius:4px; padding:18px 12px; text-align:center; background:#fff; display:flex; flex-direction:column; justify-content:center; gap:8px;">
+  <div style="position:absolute; left:0; right:0; bottom:100%; margin-bottom:8px; text-align:center; font-size:20px; font-weight:700; color:#2a7fb8;">Laboratory 8</div>
+  <div style="font-size:20px; font-weight:700; color:#212529;">4. Reconstruction</div>
+  <div style="font-size:17px; color:#212529;"><span class="math inline">\min_{\boldsymbol{m}}\;\tfrac12\|\mathbf{E}\boldsymbol{m}-\boldsymbol{s}\|_2^2+\lambda\mathcal{R}(\boldsymbol{m})</span></div>
+ </div>
+</div>
+```
+
+- **Noise prewhitening:** decorrelates channels with a noise prescan ($\mathbf{\Psi}^{-1/2}$).
+- **Coil compression:** reduces $N_c$ coils (e.g., $32 \to 8$) via SVD for reconstruction speed.
+- **Coil estimation:** computes $S_c(\boldsymbol{x})$ from a reference scan or central ACS lines.
+
+::: {.slide-reference}
+[Kellman & McVeigh (2005)](https://doi.org/10.1002/mrm.20713) · [Zhang et al. (2013)](https://doi.org/10.1002/mrm.24267) · [Uecker et al. (2014)](https://doi.org/10.1002/mrm.24751) · [Walsh et al. (2000)](https://doi.org/10.1002/(SICI)1522-2594(200005)43:5%3C682::AID-MRM10%3E3.0.CO;2-G) · [Roemer et al. (1990)](https://doi.org/10.1002/mrm.1910160203)
+:::
+
+# Laboratory 8: Build and validate a 4× accelerated 2D sequence {#lab8 .lesson}
+
+:::: {.columns .lab-columns}
+::: {.column width="38%"}
+- Design 1× and 4× rapid 2D RF-spoiled GRE sequences with coil calibration.
+- Simulate 16-coil ACR resolution phantom data in KomaMRI.
+- Build a regularized reconstruction (`recon.jl`) and tune priors and $\lambda$.
+- Verify `.seq` and `recon.jl` in OpenRecon before Friday’s Cima.X lab.
+
+**Deadline:** Thursday, Dec 3 at 1:00 pm
+:::
+::: {.column width="62%"}
+```{=html}
+<iframe class="activity-frame" data-external="1" data-src="../../lab/8/activity8.html?v=2" title="Activity 8: Build and validate a 4× accelerated 2D sequence"></iframe>
+```
+:::
+::::
+
+# Questions? {#questions .center}
+
+![](figures/questions-droplet.png){height=180 fig-alt="Blue MRI water-drop character with spiral eyes"}
+
+```{julia}
+plotly_loader_html()
+```
+
+```{julia}
+embed_json("lecture8-data", lecture8_data)
+```
+
+```{=html}
+<script>
+BIOS214.onReady(Plotly => {
+  const d = JSON.parse(document.getElementById('lecture8-data').textContent);
+  const {C, config, axis, baseLayout, standaloneSlider, linkZoom, onSlide} = BIOS214;
+  const gray = [[0, '#000'], [1, '#fff']];
+  const heat = (z, extra={}) => ({z, type:'heatmap', transpose:false,
+    colorscale:gray, zmin:0, zmax:255, showscale:false, zsmooth:false,
+    hoverinfo:'skip', ...extra});
+  const line = (x,y,name,color,extra={}) => ({x,y,name,type:'scatter',mode:'lines',
+    line:{color,width:2.5},hoverinfo:'skip',...extra});
+  const picture = (nx=d.n,ny=d.n) => ({
+    xaxis:{visible:false,domain:[0,1],range:[-0.5,nx-0.5],constrain:'domain'},
+    yaxis:{visible:false,domain:[0,1],range:[-0.5,ny-0.5],scaleanchor:'x',constrain:'domain'},
+    margin:{l:4,r:4,t:4,b:4},showlegend:false});
+  const plot = (id, traces, layout={}) => Plotly.react(document.getElementById(id), traces,
+    baseLayout({margin:{l:65,r:18,t:42,b:62},...layout}), config);
+  const img = (id,z,extra={},layoutExtra={}) => {
+    const el = document.getElementById(id);
+    const trace = heat(z,extra);
+    if (el.data && Object.keys(layoutExtra).length === 0) {
+      return Plotly.restyle(el, {z:[z],zmin:trace.zmin,zmax:trace.zmax,
+        colorscale:[trace.colorscale],showscale:trace.showscale});
+    }
+    return plot(id,[trace],{...picture(z[0].length,z.length),...layoutExtra});
+  };
+  const enc = d.encoding;
+  const reference = d.brain;
+
+  onSlide('rapid-gre-recap', () => {
+    ['recap-bssfp','recap-gradient','recap-rf'].forEach((id,i) => img(id,d.recapBrains[i]));
+  });
+
+  // Slide 4: Trajectory-dependent aliasing (1×, 2×, 4×) with shot counts.
+  onSlide('sampling-psf', () => {
+    let linked = false;
+    const units = ['lines', 'spokes', 'interleaves'];
+    standaloneSlider(Plotly,'sampling-control',[0,1,2],'Acceleration: ',i=>[1,2,4][i]+'×',i=>{
+      const panels = ['cartesian','radial','spiral'].map((name,j)=>{
+        const frame = d.sampling[i][j];
+        document.getElementById(name+'-count').textContent = `${frame.count} ${units[j]}`;
+        img(name+'-psf', frame.psf);
+        return img(name+'-image', frame.image);
+      });
+      if (!linked) { linked = true; linkZoom(Plotly, panels); }
+    });
+  });
+
+  // Slide 5: 2-coil intuition for separating 2× aliased replicas via spatial sensitivities.
+  onSlide('coil-unfolding', () => {
+    const u = d.coilUnfold;
+    const [ax, ay] = u.ptA, [bx, by] = u.ptB;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const mCtx = document.createElement('canvas').getContext('2d');
+    const badgeFont = 'Helvetica Neue, Arial, sans-serif';
+    const renderBadges = (el, badges) => {
+      const svgs = el.querySelectorAll('svg.main-svg');
+      const svg = svgs[svgs.length - 1];
+      const fl = el._fullLayout;
+      if (!svg || !fl || !fl.xaxis || !fl.yaxis) return;
+      el.querySelectorAll('g.ab-badges').forEach(g => g.remove());
+      const g = document.createElementNS(svgNS, 'g');
+      g.setAttribute('class', 'ab-badges');
+      g.setAttribute('pointer-events', 'none');
+      badges.forEach(({x, y, ch, color, r, sw, sz}) => {
+        const cx = fl.xaxis._offset + fl.xaxis.l2p(x);
+        const cy = fl.yaxis._offset + fl.yaxis.l2p(y);
+        const circ = document.createElementNS(svgNS, 'circle');
+        circ.setAttribute('cx', cx);
+        circ.setAttribute('cy', cy);
+        circ.setAttribute('r', r);
+        circ.setAttribute('fill', color);
+        circ.setAttribute('stroke', '#ffffff');
+        circ.setAttribute('stroke-width', sw);
+        g.appendChild(circ);
+        mCtx.font = `700 ${sz}px ${badgeFont}`;
+        mCtx.textAlign = 'start';
+        mCtx.textBaseline = 'alphabetic';
+        const m = mCtx.measureText(ch);
+        const tx = cx + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
+        const ty = cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+        const txt = document.createElementNS(svgNS, 'text');
+        txt.setAttribute('x', tx);
+        txt.setAttribute('y', ty);
+        txt.setAttribute('fill', '#ffffff');
+        txt.setAttribute('font-family', badgeFont);
+        txt.setAttribute('font-size', `${sz}px`);
+        txt.setAttribute('font-weight', '700');
+        txt.textContent = ch;
+        g.appendChild(txt);
+      });
+      svg.appendChild(g);
+    };
+    const drawAnnotated = (id, z, badges, shapes=[]) => {
+      const el = document.getElementById(id);
+      plot(id, [heat(z)], {...picture(d.n, d.n), shapes}).then(() => {
+        renderBadges(el, badges);
+        if (!el._abBound) {
+          el._abBound = true;
+          el.on('plotly_relayout', () => renderBadges(el, badges));
+        }
+      });
+    };
+    const ptBadges = [
+      {x:ax, y:ay, ch:'A', color:C.blue, r:9.5, sw:1.8, sz:11.5},
+      {x:bx, y:by, ch:'B', color:C.orange, r:9.5, sw:1.8, sz:11.5},
+    ];
+    const foldBadges = [
+      {x:ax - 4.5, y:ay, ch:'A', color:C.blue, r:8.5, sw:1.6, sz:10.5},
+      {x:ax + 4.5, y:ay, ch:'B', color:C.orange, r:8.5, sw:1.6, sz:10.5},
+    ];
+    const topCoilBar = [{type:'rect', x0:20, x1:76, y0:90.5, y1:94.8, fillcolor:'rgba(0,0,0,0)', line:{color:'#ff2d2d', width:2.5}}];
+    const botCoilBar = [{type:'rect', x0:20, x1:76, y0:0.2, y1:4.5, fillcolor:'rgba(0,0,0,0)', line:{color:'#ff2d2d', width:2.5}}];
+    const foldLine = [{type:'line', x0:-0.5, x1:95.5, y0:47.5, y1:47.5, line:{color:'rgba(255,255,255,0.45)', width:1.2, dash:'dot'}}];
+    drawAnnotated('unfold-top-full', u.top, ptBadges, topCoilBar);
+    drawAnnotated('unfold-bot-full', u.bot, ptBadges, botCoilBar);
+    drawAnnotated('unfold-top-alias', u.aliasedTop, foldBadges, [...topCoilBar, ...foldLine]);
+    drawAnnotated('unfold-bot-alias', u.aliasedBot, foldBadges, [...botCoilBar, ...foldLine]);
+    drawAnnotated('unfold-recon', u.unfolded, ptBadges, []);
+  });
+
+  const cyclic = ['#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ff0000'].map((color,i)=>[i/6,color]);
+  const complexImage = (id,magU8,phaseU8,showBar=true) => {
+    const pixels = magU8.map((row,y)=>row.map((mv,x)=>{
+      const hue = (phaseU8[y][x] / 255) % 1;
+      const value = mv / 255, sector = hue * 6, f = sector - Math.floor(sector);
+      const a = 255 * value, b = a * f, c = a * (1 - f);
+      return [[a,b,0],[c,a,0],[0,a,b],[0,c,a],[b,0,a],[a,0,c]][Math.floor(sector) % 6].map(Math.round);
+    }));
+    const traces = [{type:'image',z:pixels,colormodel:'rgb',hoverinfo:'skip'}];
+    if (showBar) {
+      traces.push({type:'scatter',x:[null,null],y:[null,null],mode:'markers',hoverinfo:'skip',
+        marker:{color:[-Math.PI,Math.PI],cmin:-Math.PI,cmax:Math.PI,colorscale:cyclic,showscale:true,
+          colorbar:{orientation:'h',x:0.5,xanchor:'center',y:0,yanchor:'top',len:0.72,thickness:10,
+            tickvals:[-Math.PI,0,Math.PI],ticktext:['−π','0','π'],tickfont:{size:15}}}});
+    }
+    return plot(id,traces,{...picture(magU8[0].length,magU8.length),margin:{l:4,r:4,t:4,b:showBar ? 46 : 4}});
+  };
+
+  onSlide('scanner-object', () => {
+    const c = d.coils[0];
+    img('scanner-m', reference);
+    complexImage('scanner-s', c.magnitude, c.phase, false);
+    complexImage('scanner-mc', c.image, c.imagePhase, false);
+  });
+
+  onSlide('multicoil-simulation', () => {
+    standaloneSlider(Plotly,'channel-control',[0,1,2,3,4,5,6,7],'Channel: ',i=>String(i+1),i=>{
+      const c = d.coils[i];
+      complexImage('channel-magnitude', c.magnitude, c.phase);
+      complexImage('channel-image', c.image, c.imagePhase);
+      const x = c.signal.real.map((_,j)=>j+1);
+      plot('channel-signal',[line(x,c.signal.real,'Real',C.blue),line(x,c.signal.imag,'Imaginary',C.orange)],{
+        margin:{l:52,r:6,t:40,b:48},font:{size:16,color:C.ink},
+        xaxis:{...axis,title:{text:'ADC sample',standoff:8}},
+        yaxis:{...axis,title:{text:'Norm. signal',standoff:8},range:[-1.05,1.05]},
+        legend:{orientation:'h',x:0.5,xanchor:'center',y:1.05,yanchor:'bottom',font:{size:15}}});
+    });
+  });
+
+  onSlide('fourier-sampling', () => {
+    img('forward-image', enc.imageFrame);
+    img('forward-coil', enc.coil);
+    img('forward-fourier', enc.fourier);
+    img('forward-samples', enc.acquiredReg);
+  });
+
+  // Slide 9: Parallel imaging (SENSE) with noise amplification & g-factor, starting at 4×.
+  onSlide('joint-reconstruction', async () => {
+    let linked = false;
+    const drawSense = i => {
+      const f = d.sense[i];
+      document.getElementById('sense-sos-label').textContent =
+        f.R === 1 ? 'Fully sampled SoS (1×)' : `${f.R}× aliased SoS`;
+      const p1 = img('joint-sos', f.sos);
+      const p2 = img('joint-recon', f.recon);
+      const gColor = [[0,'#1b2a4a'],[0.25,'#2a7fb8'],[0.5,'#38b27c'],[0.75,'#f0b429'],[1,'#d64545']];
+      const p3 = plot('joint-gmap', [{
+        z: f.gmap, type:'heatmap', transpose:false, colorscale:gColor, zmin:1, zmax:10,
+        zsmooth:false, hoverongaps:false, hovertemplate:'g = %{z:.2f}<extra></extra>',
+        colorbar:{orientation:'v',x:0.815,xanchor:'left',y:0.5,yanchor:'middle',len:0.96,thickness:11,
+          tickvals:[1,3,5,7,10],ticktext:['1','3','5','7','≥10'],tickfont:{size:14}}
+      }], {...picture(d.n, d.n), hovermode:'closest', plot_bgcolor:'#000', margin:{l:4,r:4,t:4,b:4}});
+      if (!linked) { linked = true; linkZoom(Plotly, [p1, p2, p3]); }
+    };
+    await standaloneSlider(Plotly,'joint-control',d.sense.map((_,i)=>i),'Acceleration: ',i=>d.sense[i].R+'×',drawSense);
+    drawSense(2);
+    Plotly.relayout(document.getElementById('joint-control'), {'sliders[0].active': 2});
+  });
+
+  onSlide('incoherence', () => {
+    img('coherent-mask', d.sampling[1][0].mask);
+    img('incoherent-mask', d.incoh1.mask);
+    img('coherent-image', d.sampling[1][0].image);
+    img('incoherent-image', d.incoh1.image);
+  });
+
+  onSlide('undersampling-2d', () => {
+    img('u2d-mask', d.incoh2.mask);
+    img('u2d-psf', d.incoh2.psf);
+    img('u2d-image', d.incoh2.image);
+  });
+
+  onSlide('cartesian-random', () => {
+    standaloneSlider(Plotly,'vd-control',[0,1,2,3],'4× mask: ',
+      i => i === 0 ? 'Uniform random' : `${[0,4,8,12][i]} central ACS lines`, i => {
+        const frame = d.masks[i];
+        img('vd-mask', frame.mask);
+        img('vd-psf', frame.psf);
+        img('vd-image', frame.image);
+      });
+  });
+
+  // Slide 15: Uniform (1:R:end) vs. Golden-angle (first N shots) comparison with native Plotly controls, starting at 4×.
+  onSlide('golden-angle', async () => {
+    let kind = 'radial', mode = 'direct', idx = 2;
+    const drawK = (id, f) => plot(id, [{type:'scatter',mode:'markers',x:f.kx,y:f.ky,
+      marker:{size:1.7,color:C.blue,opacity:0.65},showlegend:false,hoverinfo:'skip'}], {
+      margin:{l:4,r:4,t:4,b:4},
+      xaxis:{showgrid:false,zeroline:true,zerolinecolor:'#e8ebed',showline:true,linecolor:'#adb5bd',mirror:true,showticklabels:false,ticks:'',range:[-205,205],constrain:'domain'},
+      yaxis:{showgrid:false,zeroline:true,zerolinecolor:'#e8ebed',showline:true,linecolor:'#adb5bd',mirror:true,showticklabels:false,ticks:'',range:[-205,205],scaleanchor:'x',constrain:'domain'}});
+    const drawGolden = () => {
+      const fUnif = d.golden[kind].unif[idx];
+      const fGold = d.golden[kind].gold[idx];
+      const unit = kind === 'radial' ? 'spokes' : 'interleaves';
+      document.getElementById('golden-unif-label').textContent = `Uniform (${fUnif.count} ${unit}, ${fUnif.R}×)`;
+      document.getElementById('golden-gold-label').textContent = `Golden-angle (${fGold.count} ${unit}, ${fGold.R}×)`;
+      document.getElementById('golden-recon-row-label').textContent = mode === 'cs' ? 'CS-SENSE' : 'NUFFT';
+      drawK('golden-unif-k', fUnif);
+      drawK('golden-gold-k', fGold);
+      img('golden-unif-image', mode === 'cs' ? fUnif.regImage : fUnif.image);
+      img('golden-gold-image', mode === 'cs' ? fGold.regImage : fGold.image);
+    };
+    await standaloneSlider(Plotly,'golden-control',[0,1,2,3],'Acceleration: ',
+      i => [1,2,4,8][i]+'×', i => { idx = i; drawGolden(); });
+    const control = document.getElementById('golden-control');
+    await Plotly.relayout(control, {
+      margin:{l:16,r:16,t:8,b:8},
+      updatemenus:[
+        {type:'buttons',direction:'right',x:0.5,xanchor:'center',y:0.98,yanchor:'top',
+          active:0,font:{size:16,color:C.ink},bordercolor:C.blue,
+          buttons:[
+            {label:'Radial (111.25°)',method:'skip',args:['kind','radial']},
+            {label:'Spiral (137.51°)',method:'skip',args:['kind','spiral']}
+          ]},
+        {type:'buttons',direction:'right',x:0.5,xanchor:'center',y:0.70,yanchor:'top',
+          active:0,font:{size:16,color:C.ink},bordercolor:C.blue,
+          buttons:[
+            {label:'Direct NUFFT',method:'skip',args:['mode','direct']},
+            {label:'CS-SENSE',method:'skip',args:['mode','cs']}
+          ]}
+      ],
+      'sliders[0].x':0.05,'sliders[0].len':0.90,'sliders[0].y':0.36,'sliders[0].active':2
+    });
+    idx = 2;
+    drawGolden();
+    control.on('plotly_buttonclicked', e => {
+      const [field, val] = e.button.args;
+      if (field === 'kind') kind = val;
+      else mode = val;
+      drawGolden();
+    });
+  });
+
+  onSlide('cs-ingredients', () => {
+    const p1 = img('cs-ex-rad-nufft', d.golden.radial.gold[2].image);
+    const p2 = img('cs-ex-rad-cs', d.golden.radial.gold[2].regImage);
+    const p3 = img('cs-ex-spi-nufft', d.golden.spiral.gold[2].image);
+    const p4 = img('cs-ex-spi-cs', d.golden.spiral.gold[2].regImage);
+    linkZoom(Plotly, [p1, p2, p3, p4]);
+  });
+
+  onSlide('wavelet-compression', () => {
+    standaloneSlider(Plotly,'compression-control',d.compression.map((_,i)=>i),'Retained coefficients (%): ',
+      i => String(Math.round(d.compression[i].fraction * 100)), i => {
+        const frame = d.compression[i];
+        img('compression-coefficients', frame.coefficients);
+        img('compression-image', frame.image);
+        img('compression-error', frame.error);
+      });
+  });
+
+  onSlide('regularizers', () => {
+    img('prior-wavelet', enc.wavelet);
+    img('prior-tv', enc.gradient);
+    img('prior-energy', enc.energy);
+  });
+
+  onSlide('regularization-strength', async () => {
+    img('lambda-reference', reference);
+    let traj = 'cartesian', idx = 3;
+    const drawLam = () => {
+      const f = d.regByTraj[traj].frames[idx];
+      img('lambda-image', f.image);
+      img('lambda-error', f.error);
+    };
+    const lams = d.regularization.map(r => r.lambda);
+    await standaloneSlider(Plotly,'lambda-control',lams.map((_,i)=>i),'λ: ',
+      i => String(lams[i]), i => { idx = i; drawLam(); });
+    const control = document.getElementById('lambda-control');
+    await Plotly.relayout(control, {
+      updatemenus:[{type:'buttons',direction:'right',x:0.5,xanchor:'center',y:0.98,yanchor:'top',
+        pad:{t:0,b:4},active:0,font:{size:14,color:C.ink},bordercolor:C.blue,
+        buttons:[
+          {label:'Cartesian VD',method:'skip',args:['cartesian']},
+          {label:'Uniform radial',method:'skip',args:['radial_unif']},
+          {label:'Golden radial',method:'skip',args:['radial_gold']},
+          {label:'Uniform spiral',method:'skip',args:['spiral_unif']},
+          {label:'Golden spiral',method:'skip',args:['spiral_gold']}
+        ]}],
+      'sliders[0].x':0.08,'sliders[0].len':0.84,'sliders[0].y':0.66,'sliders[0].active':3
+    });
+    idx = 3;
+    drawLam();
+    control.on('plotly_buttonclicked', e => {
+      traj = e.button.args[0];
+      drawLam();
+    });
+  });
+
+  onSlide('fista-iterations', () => {
+    standaloneSlider(Plotly,'iteration-control',d.history.map((_,i)=>i),'Iteration: ',
+      i => String(d.history[i].iteration), i => {
+        const f = d.history[i];
+        img('iteration-image', f.image);
+        img('iteration-predicted', f.predicted);
+        img('iteration-coefficients', f.coefficients);
+      });
+  });
+});
+</script>
+```
