@@ -86,7 +86,7 @@ jobs:
 
             const badge = {
               schemaVersion: 1,
-              label: 'BIOS 214 Aut 26 views',
+              label: 'lecture views',
               message: total.toString(),
               color: 'red',
               namedLogo: 'youtube',
