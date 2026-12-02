@@ -27,7 +27,7 @@
 
 <p align="center">
   <a href="https://www.youtube.com/playlist?list=PLF_yz5Cri1V4">
-    <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcncastillo%2Fbios-214%2Fbadges%2Fyoutube-views.json" alt="BIOS 214 Aut 26 lecture views">
+    <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcncastillo%2Fbios-214%2Frefs%2Fheads%2Fbadges%2Fyoutube-views.json" alt="BIOS 214 lecture views">
   </a>
 </p>
 
