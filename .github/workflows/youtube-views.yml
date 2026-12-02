@@ -86,7 +86,7 @@ jobs:
 
             const badge = {
               schemaVersion: 1,
-              label: '',
+              label: 'BIOS 214',
               message: `${total} views`,
               color: 'lightgrey',
               labelColor: 'FF0000',
