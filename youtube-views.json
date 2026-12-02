@@ -1,8 +1,10 @@
 {
   "schemaVersion": 1,
-  "label": "views",
-  "message": "322",
+  "label": "",
+  "message": "322 views",
   "color": "lightgrey",
   "namedLogo": "youtube",
-  "cacheSeconds": 300
+  "cacheSeconds": 300,
+  "labelColor": "FF0000",
+  "logoColor": "white"
 }
