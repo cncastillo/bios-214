@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "label": "lecture views",
+  "label": "views",
   "message": "322",
-  "color": "red",
+  "color": "lightgrey",
   "namedLogo": "youtube",
   "cacheSeconds": 300
 }
