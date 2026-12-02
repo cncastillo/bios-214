@@ -89,7 +89,9 @@ jobs:
               label: 'views',
               message: total.toString(),
               color: 'lightgrey',
+              labelColor: 'FF0000',
               namedLogo: 'youtube',
+              logoColor: 'white',
               cacheSeconds: 300,
             };
             const content = JSON.stringify(badge, null, 2) + '\n';
