@@ -588,7 +588,7 @@ end;
 md"""
 ## Part 1: Design 1× and 4× rapid RF-spoiled GRE sequences
 
-Preserve the $256 \times 256\text{ mm}$ FOV, $1.0\text{ mm}$ in-plane resolution ($256 \times 256$), and $8\text{ mm}$ slice thickness across any multi-shot 2D k-space trajectory. Keep `TR` as short as your sequence timing and hardware limits allow (rapid GRE, $\mathrm{TR} \ll T_1, T_2$, typically a few milliseconds) and constant across both sequences so that your 4× accelerated sequence acquires one-quarter as many imaging shots ($N_{\mathrm{shots},1\times} / N_{\mathrm{shots},4\times} = 4$). Also report the actual imaging sequence speedup `dur(seq_1x_gre) / dur(seq_4x_gre)` (including steady-state dummy shots, excluding the coil-calibration scan) and discuss the steady-state preparation overhead.
+Preserve the $256 \times 256\text{ mm}$ FOV, $1.0\text{ mm}$ in-plane resolution ($256 \times 256$), and $8\text{ mm}$ slice thickness across any multi-shot 2D k-space trajectory. Keep `TR` as short as your sequence timing and hardware limits allow (rapid GRE, $\mathrm{TR} \ll T_1, T_2$, typically a few milliseconds) and constant across both sequences. Reduce only the number of imaging shots so that the accelerated sequence takes one-quarter of the GRE acquisition time at the same TR, including dummy shots and excluding coil calibration scan.
 
 **Important:** Spoiled GRE (both gradient-spoiled and RF-spoiled) requires the net gradient zeroth moment $\mathbf{M}_0(\mathrm{TR})$ over each repetition to be identical in both magnitude and direction on every TR while imparting sufficient intra-voxel dephasing along the spoiled axis. Any gradient axis whose encoding moment changes from shot to shot (such as phase encoding in Cartesian, or rotating in-plane readouts in radial and spiral trajectories) should therefore be rewound to zero each TR, placing the constant spoiler along a fixed axis (typically slice $z$, and/or a fixed in-plane axis such as $x$).
 """
@@ -620,7 +620,7 @@ md"""
 # 1.4 — Plot the 1× and 4× k-space trajectories.
 
 # ╔═╡ a800010a-e500-11f1-8a08-00000000010a
-# 1.5 — Check timing, hardware limits, TR, k-space extent, 4× shot reduction, and imaging duration ratio dur(seq_1x_gre) / dur(seq_4x_gre) (including dummy shots, before prepending coil calibration).
+# 1.5 — Check timing, hardware limits, TR, k-space extent, imaging-shot counts, and imaging duration ratio dur(seq_1x_gre) / dur(seq_4x_gre) (including dummy shots, before prepending coil calibration).
 
 # ╔═╡ a8000109-e500-11f1-8a08-000000000109
 # 1.5 — Prepend the coil-calibration scan to obtain seq_1x and seq_4x.
