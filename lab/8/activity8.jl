@@ -588,9 +588,7 @@ end;
 md"""
 ## Part 1: Design 1× and 4× rapid RF-spoiled GRE sequences
 
-Preserve the $256 \times 256\text{ mm}$ FOV, $1.0\text{ mm}$ in-plane resolution ($256 \times 256$), and $8\text{ mm}$ slice thickness. Use the same short `TR` and the same number of steady-state dummy shots in both sequences so that the speedup comes only from acquiring fewer imaging shots. The target is **exactly one-quarter of the reference GRE acquisition time (4× speedup)**, measured by `dur(seq_1x_gre) / dur(seq_4x_gre)`, including dummy shots but excluding the separate coil-calibration scan.
-
-With one `TR` per shot and $D$ dummy shots in each sequence, choose integer shot counts such that $N_{1\times}+D = 4(N_{4\times}+D)$, where $N$ counts only imaging shots. With $D>0$ this requires more than a fourfold reduction in imaging shots. Choose an undersampling pattern that preserves the k-space extent and supports your regularized multicoil reconstruction in Part 3, which you will export and verify in the OpenRecon container in Part 4.
+Preserve the $256 \times 256\text{ mm}$ FOV, $1.0\text{ mm}$ in-plane resolution ($256 \times 256$), and $8\text{ mm}$ slice thickness across any multi-shot 2D k-space trajectory. Keep `TR` as short as your sequence timing and hardware limits allow (rapid GRE, $\mathrm{TR} \ll T_1, T_2$, typically a few milliseconds) and constant across both sequences. Reduce only the number of imaging shots so that the accelerated sequence takes one-quarter of the GRE acquisition time at the same TR, including dummy shots and excluding coil calibration scan.
 
 **Important:** Spoiled GRE (both gradient-spoiled and RF-spoiled) requires the net gradient zeroth moment $\mathbf{M}_0(\mathrm{TR})$ over each repetition to be identical in both magnitude and direction on every TR while imparting sufficient intra-voxel dephasing along the spoiled axis. Any gradient axis whose encoding moment changes from shot to shot (such as phase encoding in Cartesian, or rotating in-plane readouts in radial and spiral trajectories) should therefore be rewound to zero each TR, placing the constant spoiler along a fixed axis (typically slice $z$, and/or a fixed in-plane axis such as $x$).
 """
@@ -599,10 +597,10 @@ With one `TR` per shot and $D$ dummy shots in each sequence, choose integer shot
 md"""
 !!! info "Instructions"
     1. Plot `phantom`’s proton density and $B_0$ off-resonance maps.
-    2. Choose your rapid RF-spoiled GRE design parameters: multi-shot k-space trajectory, RF/ADC phase increment, flip angle, short `TE` and `TR`, spoiler directions and zeroth moments for the voxel/slice dimensions (see the **Important** note above), and a common number of dummy shots.
+    2. Choose your rapid RF-spoiled GRE design parameters: multi-shot k-space trajectory, RF/ADC phase increment, flip angle, short `TE` and `TR`, spoiler directions and zeroth moments for the voxel/slice dimensions (see the **Important** note above), and number of dummy shots.
     3. Build your 1× reference sequence `seq_1x_gre` and 4× accelerated sequence `seq_4x_gre` with the same `TR`, and set their Pulseq `FOV` (leave `seq.DEF["Ny"]` unset if your trajectory acquires more than `Ny` shots).
     4. Inspect two consecutive TRs with `plot_seq` and `plot_M0` — add a horizontal reference line at your designed target spoiler moment to confirm the net moment at the end of each TR meets your design while shot-varying axes rewind to zero — and plot the 1× and 4× k-space trajectories with `plot_kspace`.
-    5. Verify timing (`check_timing`), hardware limits (`check_hw_limits`), the same `TR` and dummy-shot count, and k-space extent. Report the imaging-shot counts separately from the dummy-shot count and verify the actual GRE duration ratio $\mathrm{dur}(\mathtt{seq\_1x\_gre}) / \mathrm{dur}(\mathtt{seq\_4x\_gre}) = 4$ (including dummy shots, excluding coil calibration), then prepend the supplied $64 \times 64$ coil-calibration scan with `seq_1x = prepend_coil_reference(seq_1x_gre, cimax_sys)` and `seq_4x = prepend_coil_reference(seq_4x_gre, cimax_sys)`.
+    5. Verify timing (`check_timing`), hardware limits (`check_hw_limits`), constant `TR`, k-space extent, the shot reduction ($N_{\mathrm{shots},1\times} / N_{\mathrm{shots},4\times} > 4$), and the actual imaging duration ratio $\mathrm{dur}(\mathtt{seq\_1x\_gre}) / \mathrm{dur}(\mathtt{seq\_4x\_gre}) = 4$ (including dummy shots, excluding coil calibration), then prepend the supplied $64 \times 64$ coil-calibration scan with `seq_1x = prepend_coil_reference(seq_1x_gre, cimax_sys)` and `seq_4x = prepend_coil_reference(seq_4x_gre, cimax_sys)`.
     6. Justify your sequence design choices and comment on the steady-state dummy-shot overhead.
 """
 
@@ -622,7 +620,7 @@ md"""
 # 1.4 — Plot the 1× and 4× k-space trajectories.
 
 # ╔═╡ a800010a-e500-11f1-8a08-00000000010a
-# 1.5 — Check timing, hardware limits, TR, k-space extent, and shot counts; verify dur(seq_1x_gre) / dur(seq_4x_gre) = 4 (including dummy shots, before prepending coil calibration).
+# 1.5 — Check timing, hardware limits, TR, k-space extent, imaging-shot counts, and imaging duration ratio dur(seq_1x_gre) / dur(seq_4x_gre) (including dummy shots, before prepending coil calibration).
 
 # ╔═╡ a8000109-e500-11f1-8a08-000000000109
 # 1.5 — Prepend the coil-calibration scan to obtain seq_1x and seq_4x.
@@ -686,7 +684,7 @@ md"""
 md"""
 ## Part 3: Build a regularized reconstruction
 
-Extend `recon(raw, seq; ...)` below to add a regularized multicoil reconstruction (for example, `BartIO.bart(1, "pics -S -e ... -t", trajectory, data, calibration.maps)`) alongside the inverse NUFFT SOS baseline. Use the actual undersampled trajectory from your 4× acquisition. For compressed sensing, include a sparsity-promoting penalty such as wavelet $\ell_1$ or TV in your chosen reconstruction; $\ell_2$ can serve as a comparison.
+Extend `recon(raw, seq; ...)` below to add a regularized multicoil reconstruction (for example, `BartIO.bart(1, "pics -S -e ... -t", trajectory, data, calibration.maps)`) alongside the inverse NUFFT SOS baseline.
 """
 
 # ╔═╡ a8000302-e500-11f1-8a08-000000000302
@@ -741,7 +739,7 @@ md"""
 !!! info "Instructions"
     1. Uncomment and run cell 4.1 to export `1x_gre.seq`, `4x_gre.seq`, and `recon.jl`.
     2. Verify that your exported `recon.jl` runs standalone on both `raw_4x` and `raw_1x` and returns finite 2D images with the expected FOV and descriptions.
-    3. With Docker running, uncomment and run cell 4.3 to reconstruct with the Lab 8 OpenRecon container (`ghcr.io/mcgrathcm/bios214-lab8:0.1.0`) for both `raw_4x` and `raw_1x` (OpenRecon rescales returned images to 12-bit `[0, 4095]`, so compare normalized outputs). Verify that the 4× result includes both the inverse NUFFT SOS baseline and the regularized image.
+    3. With Docker running, uncomment and run cell 4.3 to reconstruct with the Lab 8 OpenRecon container (`ghcr.io/mcgrathcm/bios214-lab8:0.1.0`) for both `raw_4x` and `raw_1x` (OpenRecon rescales returned images to 12-bit `[0, 4095]`, so compare normalized outputs).
     4. Use Pluto’s **Export… → PDF** menu and submit the PDF report together with `1x_gre.seq`, `4x_gre.seq`, and `recon.jl` for Friday’s scanner session.
 """
 
