@@ -1275,7 +1275,7 @@ $$M_z(\mathrm{TI}) = M_0\left(1 - 2\,\mathrm{e}^{-\mathrm{TI}/T_1}\right)$$
 </div>
 ```
 
-# Look-Locker samples multiple TIs per inversion ($T_1^* < T_1$) {#look-locker .lesson}
+# Look-Locker samples multiple TIs per inversion {#look-locker .lesson}
 
 ::: {.equation style="font-size: 24px; margin: 0 0 4px;"}
 $$M_z(t) = A - B\,\mathrm{e}^{-t/T_1^*}, \qquad T_1 \approx T_1^*\!\left(\frac{B}{A} - 1\right)$$
