@@ -1274,20 +1274,20 @@ $$\min_{\boldsymbol{m}}\;
 ```
 
 ::: {.principles}
-::: {style="flex: 1.25;"}
-$\mathcal{R}(\boldsymbol{m})=\|\mathbf{W}\boldsymbol{m}\|_1$
+::: {}
+$$\mathcal{R}(\boldsymbol{m})=\|\mathbf{W}\boldsymbol{m}\|_1$$
 
 [`TransformedRegularization(L1Regularization(λ), W)`]{.mri-code}\
 [`bart pics -R W:7:0:λ`]{.bart-code}
 :::
-::: {style="flex: 1.35;"}
-[$\mathcal{R}(\boldsymbol{m})=\sum_i\sqrt{|(\mathbf{D}_x\boldsymbol{m})_i|^2+|(\mathbf{D}_y\boldsymbol{m})_i|^2}$]{style="white-space: nowrap; font-size: 21px;"}
+::: {}
+[$$\begin{gathered}\mathcal{R}(\boldsymbol{m}) = \\[-4pt] \sum_i\sqrt{|(\mathbf{D}_x\boldsymbol{m})_i|^2+|(\mathbf{D}_y\boldsymbol{m})_i|^2}\end{gathered}$$]{style="font-size: 21px;"}
 
 [`TVRegularization(λ; shape)`]{.mri-code}\
 [`bart pics -R T:7:0:λ`]{.bart-code}
 :::
-::: {style="flex: 0.70;"}
-$\mathcal{R}(\boldsymbol{m})=\|\boldsymbol{m}\|_2^2$
+::: {}
+$$\mathcal{R}(\boldsymbol{m})=\|\boldsymbol{m}\|_2^2$$
 
 [`L2Regularization(λ)`]{.mri-code}\
 [`bart pics -R Q:λ`]{.bart-code}

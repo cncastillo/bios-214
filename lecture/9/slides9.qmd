@@ -4,7 +4,2384 @@ title: |
   From image contrast to quantitative MRI
 date: 2026-12-04
 output-file: slides9.html
+engine: julia
 footer: "[BIOS 214](https://cncastillo.github.io/teaching/bios-214/) · Lecture 9 — From image contrast to quantitative MRI"
+include-in-header:
+  text: |
+    <style>
+    /* Matches BIOS 214 styles.css & Lectures 1-8: 60px default h1, 46px .lesson plot slides */
+    .reveal .slides section.lesson { --r-heading1-size: 46px; }
+    .reveal .slides section.lesson > h1 { margin-bottom: 14px; }
+    .reveal .katex-display { margin: .22em 0; }
+    .reveal .transition-slide h1, .reveal #questions h1 { margin: 0; }
+
+    .reveal .equation { text-align: center; font-size: 30px; margin: 8px 0 10px; }
+    .reveal .figure-label { text-align: center; font-size: 23px; margin: 2px 0 6px; font-weight: 500; }
+    .reveal .figure-sub { font-size: 18px; color: #6c757d; font-weight: 400; }
+    .reveal .slide-reference { bottom: 32px; left: 0; max-width: 100%; font-size: 16px; color: #6c757d; }
+    .reveal .sourceCode { font-size: 17px; }
+    .reveal .t2s-eqs { font-size: 30px; }
+    .reveal .t2s-eqs .katex-display { margin: 0.45em 0; }
+    .reveal .code-bar { margin: 0 0 10px; }
+    .reveal .code-bar pre { margin: 0; }
+    .reveal .code-bar pre code { line-height: 1.24; padding: 6px 10px; }
+    .reveal #recap-multicoil { --r-heading1-size: 36px; }
+    .reveal .recap-code pre { margin: 0; }
+    .reveal .recap-code pre code { font-size: 13.4px; line-height: 1.28; padding: 7px 9px; }
+    .reveal .recap-coils-sq { width: 326px; height: 326px; margin: 0 auto 10px; }
+    .reveal .recap-img-pair { display: grid; grid-template-columns: 192px 28px 192px; justify-content: center; align-items: center; gap: 8px; margin: 4px 0 10px; }
+    .reveal .recap-img-pair .recap-sq { width: 192px; height: 192px; margin: 0 auto; }
+    .reveal .recap-img-pair .figure-label { font-size: 18px; margin: 0 0 3px; }
+    .reveal .recap-img-pair .recap-arrow { font-size: 32px; color: #2a7fb8; font-weight: 700; text-align: center; margin-top: 22px; }
+    .reveal #recap-multicoil .panel-tabset ul.panel-tabset-tabby { font-size: 20px; margin-bottom: 6px; }
+    .reveal #look-locker { --r-heading1-size: 40px; } .reveal #molli-triggering { --r-heading1-size: 40px; }
+    .reveal #koma-whole-heart { --r-heading1-size: 40px; }
+
+    /* Clean figure grids & exact square containers (no empty white sidebars) */
+    .reveal .figure-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+    .reveal .figure-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+    .reveal .figure-row .chart { height: 365px; }
+    .reveal .figure-row.three .sq-chart { width: 295px; height: 295px; margin: 0 auto; }
+    .reveal .figure-row.three .map-chart { width: 350px; height: 295px; margin: 0 auto; }
+    .reveal #pitfall-cs .figure-row.three .sq-chart { width: 335px; height: 335px; } .reveal .cs-wrap { position: relative; width: 335px; height: 335px; margin: 0 auto; } .reveal .cs-badge { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; box-shadow: 0 2px 6px rgba(0,0,0,0.45); } .reveal .cs-badge.ok { background: #238b59; } .reveal .cs-badge.no { background: #db4654; }
+    .reveal .control { height: 102px; margin-top: 6px; }
+
+    /* Slide 4 clean equation slide */
+    .reveal .speedup-eqs { display: flex; flex-direction: column; align-items: center; justify-content: center; margin-top: 150px; font-size: 46px; }
+
+    /* Slide 7 visual qualitative -> quantitative comparison (exact 260x260 brain size across all 3 panels) */
+    .reveal .qmri-compare { display: grid; grid-template-columns: 264px 44px 352px 352px; justify-content: center; align-items: center; gap: 16px; margin-top: 42px; }
+    .reveal .qmri-compare .sq-q { width: 264px; height: 264px; margin: 0 auto; }
+    .reveal .qmri-compare .map-q { width: 352px; height: 264px; margin: 0 auto; }
+    .reveal .qmri-compare .map-label { padding-right: 88px; }
+    .reveal .qmri-compare .qmri-arrow { font-size: 46px; color: #2a7fb8; text-align: center; font-weight: 700; margin-top: 32px; }
+
+    /* Slide 8 clinical qMRI image gallery (2x3 real CC-BY clinical maps) */
+    .reveal #qmri-clinical { --r-heading1-size: 42px; } .reveal .qmri-clinical-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 26px; margin-top: 6px; }
+    .reveal .qmri-clinical-card { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .reveal .qmri-clinical-card img { width: 184px; height: 184px; object-fit: cover; border-radius: 4px; margin: 0 0 5px; display: block; border: 1px solid #dee2e6; }
+    .reveal .qmri-clinical-card .card-title { font-size: 21px; font-weight: 700; color: #212529; line-height: 1.15; }
+    .reveal .qmri-clinical-card .card-sub { font-size: 17px; color: #495057; line-height: 1.2; margin-top: 2px; }
+
+    /* Ideal T1 4-column chronological row matching exact 818px plot area width (Slide 9) */
+    .reveal #ideal-t1-curve { width: 958px; height: 245px; margin: 0 auto; }
+    .reveal .t1-snaps-row { display: grid; grid-template-columns: repeat(4, 185px); justify-content: center; gap: 26px; margin-top: 8px; }
+    .reveal .t1-snaps-row .sq-mini { width: 185px; height: 185px; margin: 0 auto; box-sizing: border-box; }
+    .reveal .t1-snaps-row .figure-label { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+    .reveal #t1-snap-0 { outline: 3px solid #238b59; }
+    .reveal #t1-snap-1 { outline: 3px solid #c6a400; }
+    .reveal #t1-snap-2 { outline: 3px solid #db4654; }
+    .reveal #t1-snap-3 { outline: 3px solid #17a2b8; }
+
+    /* Open-MOLLI, motion & 4D-Flow galleries */
+    .reveal .clean-list > ul { font-size: 28px; line-height: 1.4; }
+    .reveal .clean-list > ul > li { margin-bottom: 14px; }
+    .reveal .clean-list ul ul { font-size: 23px; line-height: 1.35; margin-top: 6px; color: #495057; }
+    .reveal .clean-list ul ul li { margin-bottom: 6px; }
+    .reveal .flow-gallery { display: grid; grid-template-columns: 0.72fr 0.92fr 1.56fr; gap: 20px; align-items: center; margin-top: 6px; }
+    .reveal .flow-gallery img { width: 100%; height: 465px; object-fit: contain; display: block; margin: 0 auto; }
+    .reveal .heart-layout { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; align-items: center; margin-top: 10px; }
+    .reveal .heart-left img { width: 100%; max-height: 430px; object-fit: contain; display: block; margin: 0 auto; }
+    .reveal .heart-right-top { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: center; }
+    .reveal .heart-right-top img { width: 100%; height: 204px; object-fit: contain; display: block; margin: 0 auto; }
+    .reveal .heart-right-bot { margin-top: 10px; }
+    .reveal .heart-right-bot img { width: 100%; height: 208px; object-fit: contain; display: block; margin: 0 auto; }
+    .reveal #koma-whole-heart .figure-label { font-size: 19px; margin: 0 0 4px; }
+
+    /* ME-GRE: top formula, bottom-left seq + TE slider, bottom-right top Magnitude + bottom T2* & ΔB0 (Slide 15) */
+    .reveal .megre-body { display: grid; grid-template-columns: 545px 1fr; gap: 22px; align-items: center; margin-top: 6px; }
+    .reveal .megre-right { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .reveal .megre-top-mag { padding-right: 72px; }
+    .reveal .megre-bottom-maps { display: grid; grid-template-columns: 274px 274px; justify-content: center; gap: 12px; }
+    .reveal .megre-sq { width: 202px; height: 202px; margin: 0 auto; }
+    .reveal .megre-map { width: 274px; height: 202px; margin: 0 auto; }
+    .reveal .megre-right .figure-label { font-size: 19px; margin: 0 0 2px; }
+    .reveal .megre-right .map-label { padding-right: 72px; }
+    .reveal #megre-control { height: 96px; margin-top: 8px; }
+
+    /* PGSE 3-column layout: Phantom | Seq | Signal (Slide 19) */
+    .reveal .pgse-grid { display: grid; grid-template-columns: 1.24fr 0.94fr 0.94fr; gap: 10px; align-items: center; }
+    .reveal .pgse-grid > div { min-width: 0; }
+
+    /* MRF title fit & recon layout */
+    .reveal #mrf-schedule { --r-heading1-size: 38px; }
+    .reveal #mrf-schedule .code-bar pre code { font-size: 14.2px; line-height: 1.28; padding: 7px 10px; }
+    .reveal .mrf-recon-grid { display: grid; grid-template-columns: 390px 1fr; gap: 26px; align-items: center; margin-top: 6px; }
+    .reveal .mrf-left { display: flex; flex-direction: column; align-items: center; }
+    .reveal .mrf-left .equation { font-size: 24px; margin: 0 0 14px; }
+    .reveal #mrf-shot-chart { width: 286px; height: 286px; margin: 0 auto; }
+    .reveal #mrf-shot-control { width: 100%; height: 82px; margin-top: 2px; }
+    .reveal .mrf-maps-2x2 { display: grid; grid-template-columns: 232px 322px; justify-content: center; gap: 10px 14px; }
+    .reveal .mrf-maps-2x2 .map-plain { width: 232px; height: 232px; margin: 0 auto; }
+    .reveal .mrf-maps-2x2 .map-cb { width: 322px; height: 232px; margin: 0 auto; }
+    .reveal .mrf-maps-2x2 .figure-label { font-size: 19px; margin: 0 0 2px; }
+    .reveal .mrf-maps-2x2 .map-label { padding-right: 90px; }
+
+    /* Wrap-up, Lab 9 & Closing QR */
+    .reveal .wrapup-list > ul { font-size: 22px; line-height: 1.24; }
+    .reveal .wrapup-list > ul > li { margin-bottom: 10px; }
+    .reveal .wrapup-list ul ul { font-size: 18px; line-height: 1.24; margin-top: 3px; color: #495057; }
+    .reveal .wrapup-list ul ul li { margin-bottom: 3px; }
+    .reveal .wrapup-diagrams { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+    .reveal .wrapup-diagrams img { max-width: 100%; object-fit: contain; }
+    .reveal .lab-columns { margin-top: 12px; }
+    .reveal .lab-columns ul { font-size: 26px; line-height: 1.36; }
+    .reveal .lab-columns li { margin-bottom: 16px; }
+    .reveal .closing-row { display: flex; align-items: center; justify-content: center; gap: 72px; margin-top: 32px; }
+    .reveal .koma-qr-box { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .reveal .koma-qr-box .koma-logo { height: 50px; width: auto; margin: 0; }
+    .reveal .koma-qr-box .qr-img { width: 215px; height: 215px; image-rendering: pixelated; margin: 0; }
+    .reveal .koma-qr-box .star-cta { font-size: 28px; font-weight: 700; color: #212529; margin: 4px 0 0; }
+    .reveal .koma-qr-box a { color: #2a7fb8; font-weight: 600; text-decoration: none; font-size: 20px; }
+    </style>
 ---
 
-# To be uploaded soon!
+```{julia}
+#| output: false
+include("../common.jl")
+using FFTW, NFFT, PNGFiles, Wavelets, LinearAlgebra, Random, Statistics, Printf, Logging, Base64
+import MRISequenceBuildingBlocks as SBB
+import KomaMRI.KomaMRIPlots.PlotlyBase: Plot
+const PD = PulseDesigner
+const RLS = KomaMRI.MRIReco.RegularizedLeastSquares
+
+const SYS = Scanner()
+
+r3(a) = round.(Float64.(a); digits=3)
+r2(a) = round.(Float64.(a); digits=2)
+
+# Style clean_seq_plot axes so gridlines, ticks, and frame borders stay crisp on white slides
+function style_seq_axes!(p)
+    p.layout.updatemenus = []
+    for ax in (p.layout.xaxis, p.layout.yaxis)
+        ax[:showgrid] = true; ax[:gridcolor] = "#e8ebed"
+        ax[:zeroline] = true; ax[:zerolinecolor] = BIOS_COLORS.gray
+        ax[:showline] = true; ax[:linecolor] = BIOS_COLORS.gray; ax[:mirror] = true
+        ax[:automargin] = true
+    end
+    p
+end
+
+# Extract full 256-entry official ISMRM qMRIColors (Lipari for T1, Navia for T2/T2*) directly from KomaMRIPlots
+function extract_qmri_colors()
+    bp_tiny = brain_phantom2D(; ss=32)
+    fmt(cs) = [[round(Float64(c[1]); digits=5), String(c[2])] for c in cs]
+    lipari = fmt(plot_phantom_map(bp_tiny, :T1).data[1][:marker][:colorscale])
+    navia  = fmt(plot_phantom_map(bp_tiny, :T2).data[1][:marker][:colorscale])
+    Dict("lipari" => lipari, "navia" => navia)
+end
+const QMRI_COLORS = extract_qmri_colors()
+
+# ==============================================================================
+# 1. Slide 2: coil_reference spoiler spin counts (x, z) — ACR phantom T1/T2
+# ==============================================================================
+function simulate_spoiler_pitfall()
+    sys_4c = Scanner(; receiver=BirdcageCoilSens(ncoils=4))
+    fov_r, mat_r, thick_r = (0.256, 0.256), (32, 32), 8e-3
+    Δx, Δy, Δz = fov_r[1] / mat_r[1], fov_r[2] / mat_r[2], thick_r
+    pulse = PD.build_sinc_pulse(deg2rad(12); duration=1e-3, slice_thickness=thick_r,
+        time_bw_product=4, apodization=0.46, use=Excitation(), sys=sys_4c)
+    exc = pulse[1]
+    fixed = ntuple(a -> area(pulse.GR[a, 2]), 3)
+    spoil = (2 / (γ * Δx), 0.0, fixed[3] + 2 / (γ * Δz))
+    kern = SBB.sgre_base(fov_r, mat_r, sys_4c, 1 / (mat_r[1] * 20e-6); fixed_area=fixed, spoil_area=spoil)
+    tr_r = dur(exc) + dur(kern(0))
+    ndum = ceil(Int, 0.450 / tr_r)
+    seq_ref = Sequence(sys_4c)
+    rf_inc = deg2rad(117)
+    for j in (-ndum + 1):mat_r[2]
+        idx = j + ndum - 1
+        φ = mod(0.5 * rf_inc * idx * (idx + 1), 2π)
+        ex = copy(exc); ex.RF[1, 1] = cis(φ) * ex.RF[1, 1]
+        ky_i = j > 0 ? j - mat_r[2] ÷ 2 - 1 : 0
+        k = cis(φ) * kern(ky_i)
+        if j <= 0
+            for b in eachindex(k.ADC)
+                k.ADC[b] = ADC(0, 0.0)
+            end
+        end
+        seq_ref += ex + k
+    end
+
+    xs = collect(range(-fov_r[1]/2, fov_r[1]/2; length=mat_r[1]+1)[1:end-1] .+ Δx/2)
+    ys = collect(range(-fov_r[2]/2, fov_r[2]/2; length=mat_r[2]+1)[1:end-1] .+ Δy/2)
+    gt_c1 = zeros(mat_r[2], mat_r[1])
+    disk_mask = zeros(Bool, mat_r[2], mat_r[1])
+    gx = [x for y in ys, x in xs]; gy = [y for y in ys, x in xs]
+    sens_gt = KomaMRI.KomaMRIBase.get_sens(sys_4c.receiver, vec(gx), vec(gy), zeros(length(gx)))
+    s1_gt = reshape(abs.(sens_gt[:, 1]), mat_r[2], mat_r[1])
+    for iy in 1:mat_r[2], ix in 1:mat_r[1]
+        if hypot(xs[ix], ys[iy]) <= 0.095
+            disk_mask[iy, ix] = true
+            gt_c1[iy, ix] = s1_gt[iy, ix]
+        end
+    end
+    gt_c1 ./= max(maximum(gt_c1), 1e-12)
+
+    # Subdivide across voxel Δx and full slice excitation profile 1.2·Δz
+    configs = [
+        (1, 1, "(1, 1)"),
+        (2, 2, "(2, 2)"),
+        (6, 6, "(6, 6)"),
+        (20, 20, "(20, 20)"),
+    ]
+    cases = map(configs) do (nx_s, nz_s, lbl)
+        ox = nx_s == 1 ? [0.0] : collect(range(-0.5, 0.5; length=nx_s)) .* Δx
+        oz = nz_s == 1 ? [0.0] : collect(range(-0.6, 0.6; length=nz_s)) .* Δz
+        px, py, pz = Float64[], Float64[], Float64[]
+        for y in ys, x in xs
+            hypot(x, y) <= 0.095 || continue
+            for dz in oz, dx in ox
+                push!(px, x + dx); push!(py, y); push!(pz, dz)
+            end
+        end
+        n = length(px)
+        dw = [2π * 80.0 * (x / 0.095) for x in px]
+        obj = Phantom(; x=px, y=py, z=pz, ρ=fill(1.0/(nx_s*nz_s), n), T1=fill(0.150, n), T2=fill(0.100, n), Δw=dw)
+        raw = simulate(obj, seq_ref, sys_4c; verbose=false, sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat"))
+        imgs = [permutedims(fftshift(ifft(ifftshift(reshape(raw[:, c, 1], mat_r[1], mat_r[2]))))) for c in 1:4]
+        sos = sqrt.(sum(abs2.(im) for im in imgs))
+        c1_est = abs.(imgs[1]) ./ max.(sos, 1e-6) .* disk_mask
+        c1_est ./= max(maximum(c1_est), 1e-12)
+        Dict(
+            "label" => lbl,
+            "sos" => rows(r3(sos ./ max(maximum(sos), 1e-12))),
+            "c1" => rows(r3(c1_est)),
+        )
+    end
+    Dict("cases" => cases, "gt_c1" => rows(r3(gt_c1)))
+end
+
+# ==============================================================================
+# 2. Slide 3: Steady-state dummy shots in slice-selective RF-spoiled GRE (ACR T1/T2)
+# ==============================================================================
+function simulate_dummy_pitfall()
+    fov_d, mat_d, thick_d = (0.256, 0.256), (32, 32), 8e-3
+    Δx, Δz = fov_d[1] / mat_d[1], thick_d
+    α_rad = deg2rad(12); rf_inc = deg2rad(117)
+    pulse = PD.build_sinc_pulse(α_rad; duration=1e-3, slice_thickness=thick_d,
+        time_bw_product=4, apodization=0.46, use=Excitation(), sys=SYS)
+    exc = pulse[1]
+    fixed = ntuple(a -> area(pulse.GR[a, 2]), 3)
+    spoil = (2 / (γ * Δx), 0.0, fixed[3] + 2 / (γ * Δz))
+    kern = SBB.sgre_base(fov_d, mat_d, SYS, 1 / (mat_d[1] * 20e-6); fixed_area=fixed, spoil_area=spoil)
+    k0 = kern(0)
+    # Single-sample ADC at echo center for fast 1-voxel steady-state tracking
+    for b in eachindex(k0.ADC)
+        k0.ADC[b].N > 0 && (k0.ADC[b] = ADC(1, 1e-6, k0.ADC[b].delay + k0.ADC[b].T / 2))
+    end
+    tr_s = dur(exc) + dur(k0)
+    n_total = 190; n_acq = 64
+    seq = Sequence(SYS)
+    for n in 0:(n_total - 1)
+        φ = mod(0.5 * rf_inc * n * (n + 1), 2π)
+        ex = copy(exc); ex.RF[1, 1] = cis(φ) * ex.RF[1, 1]
+        seq += ex + cis(φ) * copy(k0)
+    end
+    nx_s, nz_s = 20, 20
+    ox = collect(range(-0.5, 0.5; length=nx_s)) .* Δx
+    oz = collect(range(-0.6, 0.6; length=nz_s)) .* Δz
+    px = [dx for dz in oz, dx in ox] |> vec
+    pz = [dz for dz in oz, dx in ox] |> vec
+    n = length(px)
+    obj = Phantom(; x=px, y=zeros(n), z=pz, ρ=fill(1.0/n, n), T1=fill(0.150, n), T2=fill(0.100, n))
+    raw = simulate(obj, seq, SYS; verbose=false, sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat"))
+    sig = abs.(vec(raw[:, 1, 1]))
+    ss_val = mean(sig[(end - 25):end])
+    sig_norm = sig ./ ss_val
+    dummies = [0, 10, 25, 50, 80, 120]
+    pe_idx = collect(-32:31)
+    order = sortperm(abs.(pe_idx))
+    mods = map(dummies) do nd
+        w = sig_norm[(nd + 1):(nd + n_acq)]
+        kprof = zeros(n_acq)
+        for (shot_i, ky_pos) in enumerate(order)
+            kprof[ky_pos] = w[shot_i]
+        end
+        Dict("nd" => nd, "kprof" => r3(kprof))
+    end
+    Dict("tr" => collect(1:n_total), "sig" => r3(sig_norm), "tr_ms" => round(1e3 * tr_s; digits=1),
+         "ymax" => round(maximum(sig_norm) * 1.12; digits=2),
+         "pe" => pe_idx, "n_acq" => n_acq, "cases" => mods)
+end
+
+# ==============================================================================
+# 3. Slide 5: 3× CS-SENSE Wavelet ℓ₁ vs TV vs ℓ₂ (axial brain FISTA)
+# ==============================================================================
+function simulate_cs_pitfall()
+    N = 96; FOV = 0.24
+    brain = Float64.(PNGFiles.load(joinpath(@__DIR__, "..", "8", "figures", "brain-density.png")))
+    brain ./= maximum(brain)
+    m_gt = 1im .* brain
+    grid_ax = collect(-N÷2:N÷2-1) .* (FOV / N)
+    rec = BirdcageCoilSens(; ncoils=8, radius=0.18)
+    xs, ys = repeat(grid_ax; inner=N), repeat(grid_ax; outer=N)
+    sens_raw = reshape(KomaMRI.KomaMRIBase.get_sens(rec, xs, ys, zeros(N^2)), N, N, :)
+    rss = sqrt.(sum(abs2, sens_raw; dims=3))[:, :, 1]
+    sens = sens_raw ./ reshape(rss, N, N, 1)
+
+    fft_img(x) = fftshift(fft(ifftshift(x))) / N
+    ifft_img(y) = fftshift(ifft(ifftshift(y))) * N
+    fwd(m, msk) = cat([msk .* fft_img(sens[:, :, c] .* m) for c in 1:8]...; dims=3)
+    adj(y, msk) = sum(conj.(sens[:, :, c]) .* ifft_img(msk .* y[:, :, c]) for c in 1:8)
+
+    # 3× variable-density 1D phase-encode mask (32 / 96 lines, 12 ACS center lines)
+    rng = MersenneTwister(214)
+    ky = collect(-N÷2:(N÷2 - 1))
+    keep = abs.(ky) .<= 5
+    cand = findall(.!keep)
+    probs = 1 ./ (abs.(ky[cand]) .^ 1.4 .+ 4.0)
+    while count(keep) < 32
+        idx = cand[findfirst(cumsum(probs) ./ sum(probs) .>= rand(rng))]
+        keep[idx] = true
+    end
+    mask = repeat(keep, 1, N)
+
+    kfull = cat([fft_img(sens[:, :, c] .* m_gt) for c in 1:8]...; dims=3)
+    σ = 0.008
+    kobs = mask .* (kfull .+ σ .* (randn(rng, N, N, 8) .+ 1im .* randn(rng, N, N, 8)) ./ sqrt(2))
+
+    wt = wavelet(WT.db2)
+    ll_sz = N >> 3
+    shrink(x, τ) = abs(x) <= τ ? zero(x) : x * (1 - τ / abs(x))
+    function run_fista(prox_fn; iters=160)
+        m = zeros(ComplexF64, N, N); z = copy(m); t = 1.0
+        for _ in 1:iters
+            q = z .- adj(fwd(z, mask) .- kobs, mask)
+            m_new = prox_fn(q)
+            if real(dot(z .- m_new, m_new .- m)) > 0
+                t = 1.0; z = copy(m_new)
+            else
+                t_new = 0.5 * (1 + sqrt(1 + 4 * t^2))
+                z = m_new .+ ((t - 1) / t_new) .* (m_new .- m)
+                t = t_new
+            end
+            m = m_new
+        end
+        abs.(m)
+    end
+    prox_wav(q) = begin
+        c = dwt(q, wt, 3); ll = copy(c[1:ll_sz, 1:ll_sz])
+        c .= shrink.(c, 0.0012)
+        c[1:ll_sz, 1:ll_sz] .= ll
+        idwt(c, wt, 3)
+    end
+    tv_reg = RLS.TVRegularization(0.0012; shape=(N, N))
+    prox_tv(q) = reshape(RLS.prox!(tv_reg, copy(vec(q))), N, N)
+    prox_l2(q) = q ./ (1 + 0.12)
+
+    im_wav = run_fista(prox_wav)
+    im_tv  = run_fista(prox_tv)
+    im_l2  = run_fista(prox_l2)
+    Dict(
+        "wav" => rows(r3(clamp.(im_wav, 0, 1))),
+        "tv"  => rows(r3(clamp.(im_tv,  0, 1))),
+        "l2"  => rows(r3(clamp.(im_l2,  0, 1))),
+    )
+end
+
+# ==============================================================================
+# 4. Slides 8 & 9: Ideal IR vs. Look-Locker (adiabatic :hypsec IR + slice-selective RF)
+# ==============================================================================
+function simulate_t1_mapping()
+    T1s = [0.80, 1.35, 2.50]; T2s = [0.07, 0.09, 0.40]
+    names = ["WM (800 ms)", "GM (1350 ms)", "CSF (2500 ms)"]
+    ti_ms = collect(50.0:100.0:3050.0)
+    n_ti = length(ti_ms); dt_ti = 0.100
+    ideal_mz = [1 .- 2 .* exp.(-(ti_ms .* 1e-3) ./ t1) for t1 in T1s]
+
+    bp = brain_phantom2D(; ss=2)
+    N = 64; FOV = 0.24; Δ = FOV / N
+    t1_b = zeros(N, N); pd_b = zeros(N, N); cnt = zeros(Int, N, N)
+    for i in eachindex(bp.x)
+        bp.ρ[i] <= 0 && continue
+        ix = clamp(round(Int, bp.x[i] / Δ) + N÷2 + 1, 1, N)
+        iy = clamp(round(Int, bp.y[i] / Δ) + N÷2 + 1, 1, N)
+        t1_b[iy, ix] += bp.T1[i]; pd_b[iy, ix] += bp.ρ[i]; cnt[iy, ix] += 1
+    end
+    for iy in 1:N, ix in 1:N
+        cnt[iy, ix] > 0 && (t1_b[iy, ix] /= cnt[iy, ix]; pd_b[iy, ix] /= cnt[iy, ix])
+    end
+    snaps = map([150, 400, 600, 1800]) do ti
+        img = [cnt[iy, ix] > 0 ? pd_b[iy, ix] * abs(1 - 2 * exp(-(ti * 1e-3) / max(t1_b[iy, ix], 1e-3))) : 0.0 for iy in 1:N, ix in 1:N]
+        Dict("ti" => ti, "img" => rows(r3(img ./ max(maximum(img), 1e-12))))
+    end
+
+    inv_ad = PD.build_adiabatic_pulse(:hypsec; duration=10e-3, beta=800.0, mu=4.9, adiabaticity=4.0, sys=SYS)
+    del_s(t) = begin s = Sequence(SYS); addblock!(s, Delay(t)); s end
+    adc_s()  = begin s = Sequence(SYS); addblock!(s, ADC(1, 1e-6)); s end
+
+    # Real Look-Locker sequence: adiabatic :hypsec IR + 6 slice-selective RF-spoiled GRE readout bursts!
+    fov_ll, mat_ll, thick_ll = (0.256, 0.256), (32, 32), 8e-3
+    Δx_ll, Δz_ll = fov_ll[1] / mat_ll[1], thick_ll
+    burst_starts = [0.22, 0.72, 1.22, 1.72, 2.22, 2.72]
+    n_burst_tr = 14
+    rf_inc_ll = deg2rad(117)
+
+    function build_ll_seq(α_deg; sample_gaps=false)
+        pulse = PD.build_sinc_pulse(deg2rad(α_deg); duration=1e-3, slice_thickness=thick_ll,
+            time_bw_product=4.0, apodization=0.46, use=Excitation(), sys=SYS)
+        exc = pulse[1]
+        fixed = ntuple(a -> area(pulse.GR[a, 2]), 3)
+        spoil = (2 / (γ * Δx_ll), 0.0, fixed[3] + 2 / (γ * Δz_ll))
+        kern = SBB.sgre_base(fov_ll, mat_ll, SYS, 1 / (mat_ll[1] * 20e-6); fixed_area=fixed, spoil_area=spoil)
+        s = copy(inv_ad)
+        windows = Vector{Vector{Float64}}()
+        rf_idx = 0
+        function add_gap(target_t)
+            gap = target_t - dur(s)
+            gap <= 1e-4 && return
+            if !sample_gaps
+                s += del_s(gap)
+            else
+                nstep = max(2, round(Int, gap / 0.045))
+                dt_g = gap / nstep
+                for _ in 1:nstep
+                    s += del_s(max(dt_g - 1e-6, 1e-6)) + adc_s()
+                end
+            end
+        end
+        for bt in burst_starts
+            add_gap(bt)
+            t0_ms = round(1e3 * dur(s); digits=1)
+            for j in 1:n_burst_tr
+                φ = mod(0.5 * rf_inc_ll * rf_idx * (rf_idx + 1), 2π)
+                rf_idx += 1
+                ex = copy(exc); ex.RF[1, 1] = cis(φ) * ex.RF[1, 1]
+                k = cis(φ) * kern(j - n_burst_tr ÷ 2 - 1)
+                if sample_gaps
+                    for b in eachindex(k.ADC)
+                        k.ADC[b].N > 0 && (k.ADC[b] = ADC(1, 1e-6, k.ADC[b].delay + k.ADC[b].T / 2))
+                    end
+                end
+                s += ex + k
+            end
+            t1_ms = round(1e3 * dur(s); digits=1)
+            push!(windows, [t0_ms, t1_ms])
+        end
+        add_gap(3.05)
+        return s, windows
+    end
+
+    seq_ll_demo, burst_windows = build_ll_seq(8; sample_gaps=false)
+
+    nx_ll = 15
+    dx_ll = collect(range(-0.5, 0.5; length=nx_ll + 1)[1:end-1] .+ 0.5 / nx_ll) .* Δx_ll
+    obj_ll = Phantom(; x=repeat(dx_ll; outer=3), T1=repeat(T1s; inner=nx_ll), T2=repeat(T2s; inner=nx_ll))
+    ll_t_ms = Float64[]
+    burst_centers = [round(0.5 * (w[1] + w[2]); digits=1) for w in burst_windows]
+    function fit_t1star(tb_s, mb)
+        best_err = Inf; best_t1s = 1.0; best_A = 1.0; best_B = 2.0
+        for t1s in 0.12:0.005:3.50
+            X = hcat(ones(length(tb_s)), -exp.(-tb_s ./ t1s))
+            c = X \ mb
+            err = sum(abs2, X * c .- mb)
+            if err < best_err
+                best_err = err; best_t1s = t1s; best_A = c[1]; best_B = c[2]
+            end
+        end
+        return best_t1s, best_A, best_B
+    end
+    ll_cases = map([2, 4, 6, 8, 10]) do α_deg
+        seq_s, _ = build_ll_seq(α_deg; sample_gaps=true)
+        isempty(ll_t_ms) && append!(ll_t_ms, round.(1e3 .* get_adc_sampling_times(seq_s); digits=1))
+        mag = simulate(obj_ll, seq_s, SYS; verbose=false,
+            sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "sim_method"=>BlochDict(save_Mz=true)))
+        mz_curves = [vec(mean(real.(mag[:, (j-1)*nx_ll .+ (1:nx_ll), 2, 1]); dims=2)) for j in 1:3]
+        t1s_ms = Int[]; fit_curves = Vector{Vector{Float64}}(); burst_vals = Vector{Vector{Float64}}()
+        for j in 1:3
+            mb = [begin
+                idxs = findall(t -> w[1] - 0.5 <= t <= w[2] + 0.5, ll_t_ms)
+                isempty(idxs) ? mz_curves[j][argmin(abs.(ll_t_ms .- 0.5*(w[1]+w[2])))] : mean(mz_curves[j][idxs])
+            end for w in burst_windows]
+            t1s, A, B = fit_t1star(burst_centers .* 1e-3, mb)
+            push!(t1s_ms, round(Int, 1e3 * t1s))
+            push!(fit_curves, r3(abs.(A .- B .* exp.(-(ti_ms .* 1e-3) ./ t1s))))
+            push!(burst_vals, r3(abs.(mb)))
+        end
+        Dict("alpha" => α_deg, "mz" => [r3(c) for c in mz_curves],
+             "t1star_ms" => t1s_ms, "fit_mz" => fit_curves, "burst_m" => burst_vals)
+    end
+
+    (; seq_ll_demo, data=Dict(
+        "ti_ms" => ti_ms, "names" => names, "ideal_mz" => [r3(c) for c in ideal_mz], "snaps" => snaps,
+        "ll_t_ms" => ll_t_ms, "bursts" => burst_windows, "burst_t" => burst_centers, "ll" => ll_cases,
+        "ll_wave" => clean_seq_plot(seq_ll_demo),
+    ))
+end
+
+# ==============================================================================
+# 5. Slides 12 & 13: Lorentzian off-resonance + slice-selective Multi-Echo GRE
+# ==============================================================================
+function simulate_megre_t2star()
+    N = 44; FOV = 0.24; Δ = FOV / N
+    xs = collect((-N÷2):(N÷2 - 1)) .* Δ
+    # Continuous 2x2 sub-voxel spatial sampling x 19 sinh-quadrature Lorentzian isochromats per sub-voxel
+    sub_off = [-0.25, 0.25] .* Δ
+    niso = 19
+    fmax_hz = 280.0
+    t2_base = 0.120
+    t2s_targets = [0.010, 0.022, 0.036, 0.080]
+    centers = [(-0.046, 0.046), (0.046, 0.046), (-0.046, -0.046), (0.046, -0.046)]
+    px, py, ρv, t1v, t2v, dwv = Float64[], Float64[], Float64[], Float64[], Float64[], Float64[]
+    mask = zeros(Bool, N, N)
+    for (iy, y0) in enumerate(xs), (ix, x0) in enumerate(xs)
+        hypot(x0, y0) <= 0.102 && (mask[iy, ix] = true)
+        for dy in sub_off, dx in sub_off
+            x = x0 + dx; y = y0 + dy
+            hypot(x, y) > 0.102 && continue
+            t2s_val = 0.055
+            for (c, tv) in zip(centers, t2s_targets)
+                hypot(x - c[1], y - c[2]) <= 0.027 && (t2s_val = tv)
+            end
+            b0_hz = 25.0 * (x / (FOV/2)) - 10.0 * (y / (FOV/2))
+            r2p = max(1/t2s_val - 1/t2_base, 1e-3)
+            smax = asinh(2π * fmax_hz / r2p)
+            sv = range(-smax, smax; length=niso)
+            ws = 1.0 ./ cosh.(sv); ws ./= sum(ws)
+            for (s, w) in zip(sv, ws)
+                push!(px, x); push!(py, y); push!(ρv, w / 4.0)
+                push!(t1v, 1.0); push!(t2v, t2_base)
+                push!(dwv, 2π * b0_hz + r2p * sinh(s))
+            end
+        end
+    end
+    obj = Phantom(; x=px, y=py, ρ=ρv, T1=t1v, T2=t2v, Δw=dwv)
+
+    # Tightly packed 8-echo bipolar ME-GRE (+Gx / -Gx alternating readouts, ΔTE ≈ 2.0 ms)
+    step = 1 / FOV; dwell = 38e-6; flat = (N - 1) * dwell
+    ro_pos = PD.make_trapezoid(; flat_area=(N - 1)*step, flat_time=flat, rise_time=0.18e-3, sys=SYS)
+    ro_neg = PD.make_trapezoid(; flat_area=-(N - 1)*step, flat_time=flat, rise_time=0.18e-3, sys=SYS)
+    pre_x_area = -(N ÷ 2) * step - 0.5 * γ * ro_pos.A * ro_pos.rise
+    pre_x = PD.make_trapezoid(; area=pre_x_area, duration=0.7e-3, sys=SYS)
+    n_echo = 8
+    exc_raw = PD.build_sinc_pulse(deg2rad(30); duration=1e-3, slice_thickness=8e-3,
+        time_bw_product=4.0, apodization=0.46, use=Excitation(), sys=SYS)
+    exc = Sequence(SYS)
+    addblock!(exc, exc_raw.RF[1, 1]; z=exc_raw.GR[3, 1])
+    addblock!(exc; z=PD.make_trapezoid(; area=γ * area(exc_raw.GR[3, 2]), duration=0.6e-3, sys=SYS))
+    rf_t0 = delay(exc.RF[1, 1]) + rf_center(exc.RF[1, 1])
+    spoil_end = PD.make_trapezoid(; area=2.0 / Δ, duration=0.8e-3, sys=SYS)
+
+    seq = Sequence(SYS)
+    seq_1tr = Sequence(SYS)
+    for iy in 1:N
+        ky = (iy - N÷2 - 1) * step
+        py_g = PD.make_trapezoid(; area=ky, sys=SYS)
+        enc_d = max(dur(pre_x), dur(py_g))
+        shot = deepcopy(exc)
+        addblock!(shot; x=PD.make_trapezoid(; area=pre_x_area, duration=enc_d, sys=SYS),
+                        y=PD.make_trapezoid(; area=ky, duration=enc_d, sys=SYS))
+        for ie in 1:n_echo
+            ro_e = isodd(ie) ? ro_pos : ro_neg
+            addblock!(shot, ADC(N, flat, ro_e.rise); x=ro_e)
+        end
+        addblock!(shot; x=spoil_end, y=PD.make_trapezoid(; area=-ky, duration=dur(spoil_end), sys=SYS))
+        iy == N ÷ 2 + 6 && (seq_1tr = deepcopy(shot))
+        addblock!(shot, Delay(6.0))
+        seq += shot
+    end
+
+    raw = simulate(obj, seq, SYS; verbose=false, sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat"))
+    t_adc = get_adc_sampling_times(seq)
+    te_act = [t_adc[(ie-1)*N + (isodd(ie) ? (N÷2 + 1) : (N÷2))] - rf_t0 for ie in 1:n_echo]
+    k = reshape(raw[:, 1, 1], N, n_echo, N)
+    # Light thermal k-space noise (SNR ~ 110 at TE1) for realistic quantitative maps
+    rng_n = MersenneTwister(214)
+    k_sig = maximum(abs, k[:, 1, :])
+    k = k .+ (0.0003 * k_sig) .* (randn(rng_n, size(k)...) .+ 1im .* randn(rng_n, size(k)...))
+    imgs = zeros(ComplexF64, N, N, n_echo)
+    for ie in 1:n_echo
+        ke = isodd(ie) ? k[:, ie, :] : reverse(k[:, ie, :]; dims=1)
+        imgs[:, :, ie] = permutedims(fftshift(ifft(ifftshift(ke))))
+    end
+    te_ms = round.(1e3 .* te_act; digits=1)
+    t2s_fit = zeros(N, N)
+    for iy in 1:N, ix in 1:N
+        mask[iy, ix] || continue
+        ylog = log.(max.(abs.(imgs[iy, ix, :]), 1e-12))
+        β = hcat(ones(length(te_ms)), -te_ms) \ ylog
+        t2s_fit[iy, ix] = clamp(1 / max(β[2], 1e-6), 2.0, 100.0)
+    end
+    dphi = angle.(imgs[:, :, 3] .* conj.(imgs[:, :, 1]))
+    b0_est = [mask[iy, ix] ? -dphi[iy, ix] / (2π * (te_act[3] - te_act[1])) : NaN for iy in 1:N, ix in 1:N]
+    e_peak = 1.12 * maximum(abs.(imgs[:, :, 1]))
+
+    (; seq_1tr, data=Dict(
+        "te_ms" => te_ms,
+        "echo_imgs" => [rows(r3(clamp.(abs.(imgs[:, :, ie]) ./ e_peak, 0.0, 1.0))) for ie in 1:n_echo],
+        "t2s_fit" => [[round(t2s_fit[iy, ix]; digits=1) for ix in 1:N] for iy in 1:N],
+        "b0_est"  => [[isnan(b0_est[iy, ix]) ? nothing : round(b0_est[iy, ix]; digits=1) for ix in 1:N] for iy in 1:N],
+        "navia"   => QMRI_COLORS["navia"],
+    ))
+end
+
+# ==============================================================================
+# 6. Slide 14: Adiabatic T2-prepared slice-selective balanced bSSFP
+# ==============================================================================
+function simulate_t2prep_bssfp()
+    sys_b  = Scanner(; limits=HardwareLimits(; Gmax=20e-3, Smax=100.0))
+    ref_ad = PD.build_adiabatic_pulse(:hypsec; duration=6e-3, beta=1200.0, mu=4.5, adiabaticity=4.0, sys=SYS)
+    exc90  = PD.build_block_pulse(deg2rad(90); duration=0.5e-3, use=Excitation(), sys=SYS)
+    tipm90 = PD.build_block_pulse(deg2rad(90); duration=0.5e-3, phase_offset=π, use=Excitation(), sys=SYS)
+    del_s(t) = begin s = Sequence(SYS); addblock!(s, Delay(t)); s end
+    spoil_s  = begin s = Sequence(SYS); addblock!(s; x=PD.make_trapezoid(; area=2000.0, sys=sys_b)); s end
+
+    function make_ad_t2prep(Tprep)
+        Tprep <= 0 && return Sequence(SYS)
+        t_ref = dur(ref_ad)
+        gap1 = max((Tprep - 2 * t_ref) / 4, 1e-4)
+        gap2 = max((Tprep - 2 * t_ref) / 2, 1e-4)
+        copy(exc90) + del_s(gap1) + copy(ref_ad) + del_s(gap2) + copy(ref_ad) + del_s(gap1) + copy(tipm90) + copy(spoil_s)
+    end
+    exc_b = PD.build_sinc_pulse(deg2rad(45); duration=0.8e-3, time_bw_product=4.0,
+        slice_thickness=8e-3, apodization=0.5, use=Excitation(), sys=sys_b)
+    kern_b = SBB.bssfp_readout_kernel((0.24, 0.24), (32, 6), sys_b, 1 / (32 * 10e-6);
+        fixed_area=(0.0, 0.0, area(exc_b.GR[3, 2])))
+    seq_b = SBB.build_cartesian_bssfp(exc_b, kern_b, sys_b; trigger=nothing, n_ramp_shots=4, view_order=:center_out)
+    seq_demo = make_ad_t2prep(22e-3) + seq_b
+
+    t2_vals = [0.045, 0.070, 0.220]; t1_vals = [1.100, 1.350, 1.800]
+    niso = 21; dx = collect(range(-1e-3, 1e-3; length=niso))
+    obj = Phantom(; x=repeat(dx; outer=3), T1=repeat(t1_vals; inner=niso),
+        T2=repeat(t2_vals; inner=niso), ρ=fill(1.0/niso, 3*niso))
+    tpreps = [0.0, 25e-3, 55e-3, 85e-3]
+    # Full 4-preparation ECG-triggered cardiac T2prep-bSSFP sequence (diastolic trigger + 2 recovery beats)
+    trig_d = PD.build_trigger(:physio1; duration=0.55, sys=SYS)
+    seq_full = Sequence(SYS)
+    for (ip, tp) in enumerate(tpreps)
+        seq_full += copy(trig_d) + make_ad_t2prep(tp) + copy(seq_b)
+        ip < length(tpreps) && (seq_full += del_s(1.6))
+    end
+    sigs = zeros(length(tpreps), 3)
+    for (ip, tp) in enumerate(tpreps)
+        seq = make_ad_t2prep(tp) + seq_b
+        mag = simulate(obj, seq, SYS; verbose=false,
+            sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "sim_method"=>BlochDict()))
+        for j in 1:3
+            ii = (j - 1) * niso .+ (1:niso)
+            sigs[ip, j] = abs(sum(mag[17, ii, 1, 1])) / niso
+        end
+    end
+    for j in 1:3; sigs[:, j] ./= sigs[1, j]; end
+    fitted = [round(1 / ((hcat(ones(4), -1e3 .* tpreps) \ log.(sigs[:, j]))[2]); digits=1) for j in 1:3]
+    (; seq_full, tpreps_ms=1e3 .* tpreps, sigs, fitted, names=["Myocardium", "Edema", "Blood"])
+end
+
+# ==============================================================================
+# 7. Slide 17: Path Brownian-motion phantom + slice-selective Stejskal-Tanner PGSE
+# ==============================================================================
+function simulate_pgse_brownian()
+    T_m = 60e-3; Nt = 600; Δt = T_m / (Nt - 1)
+    δ_flat = 12e-3; ζ = 0.5e-3; δ_eff = δ_flat + ζ; Δ_sep = 28e-3
+    b_vals = [0.0, 250.0, 500.0, 1000.0, 1500.0]
+    exc90_raw = PD.build_sinc_pulse(deg2rad(90); duration=1.2e-3, slice_thickness=8e-3,
+        time_bw_product=4.0, apodization=0.46, use=Excitation(), sys=SYS)
+    exc90 = Sequence(SYS)
+    addblock!(exc90, exc90_raw.RF[1, 1]; z=exc90_raw.GR[3, 1])
+    addblock!(exc90; z=PD.make_trapezoid(; area=γ * area(exc90_raw.GR[3, 2]), duration=0.8e-3, sys=SYS))
+    ref180 = PD.build_sinc_pulse(deg2rad(180); duration=1.6e-3, slice_thickness=8e-3,
+        time_bw_product=4.0, apodization=0.46, phase_offset=π/2, use=Refocusing(), sys=SYS)[1]
+    g_crush = PD.make_trapezoid(; amplitude=22e-3 * γ, flat_time=1.2e-3, rise_time=0.2e-3, fall_time=0.2e-3, sys=SYS)
+
+    function build_pgse(b_mm)
+        b_si = b_mm * 1e6
+        b_geom = (2π * γ)^2 * (δ_eff^2 * (Δ_sep - δ_eff / 3) + ζ^3 / 30 - δ_eff * ζ^2 / 6)
+        G = b_si == 0 ? 0.0 : sqrt(b_si / b_geom)
+        g_diff = Grad(G, δ_flat, ζ)
+        gap_mid = max((Δ_sep - dur(g_diff) - dur(ref180) - 2 * dur(g_crush)) / 2, 1e-4)
+        seq = deepcopy(exc90)
+        addblock!(seq; x=g_diff)
+        addblock!(seq, Delay(gap_mid))
+        addblock!(seq; z=g_crush)
+        seq += deepcopy(ref180)
+        addblock!(seq; z=g_crush)
+        addblock!(seq, Delay(gap_mid))
+        addblock!(seq; x=g_diff)
+        addblock!(seq, ADC(1, 1e-6))
+        seq
+    end
+    seq_pgse_demo = build_pgse(1000.0)
+
+    function make_brownian(D_m2s, nspins, nt, seed)
+        dt = T_m / (nt - 1); Δr = sqrt(2 * D_m2s * dt)
+        rng = MersenneTwister(seed)
+        dx = cumsum([zeros(nspins) Δr .* randn(rng, nspins, nt - 1)]; dims=2)
+        dy = cumsum([zeros(nspins) Δr .* randn(rng, nspins, nt - 1)]; dims=2)
+        dz = cumsum([zeros(nspins) Δr .* randn(rng, nspins, nt - 1)]; dims=2)
+        Phantom(; x=zeros(nspins), T1=fill(1.0, nspins), T2=fill(0.1, nspins),
+            motion=KomaMRI.path(dx, dy, dz, TimeRange(0.0, T_m)))
+    end
+    function run_D(D_m2s, nspins)
+        obj = make_brownian(D_m2s, nspins, Nt, 1234)
+        sigs = Float64[]
+        for b_mm in b_vals
+            raw = simulate(obj, build_pgse(b_mm), SYS; verbose=false,
+                sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "Δt"=>0.1e-3))
+            push!(sigs, abs(raw[1, 1, 1]))
+        end
+        sigs ./= sigs[1]
+        return sigs
+    end
+    # Lightweight 500-spin phantom for interactive plot_phantom_map; 5000-spin fine-step ensemble for E(b)
+    obj_free = make_brownian(2.0e-9, 500, 80, 1234)
+    sig_free = run_D(2.0e-9, 5000)
+    sig_rest = run_D(0.7e-9, 5000)
+    b_dense = collect(0.0:25.0:1600.0)
+    (; seq_pgse_demo, obj_free, b_vals, b_dense, sig_free, sig_rest,
+       th_free=exp.(-b_dense .* 2.0e-3), th_rest=exp.(-b_dense .* 0.7e-3))
+end
+
+# ==============================================================================
+# 8. Slide 18: Spoiled (non-balanced) Phase-Contrast GRE bipolar M1 encoding
+# ==============================================================================
+function simulate_phase_contrast()
+    Nr = 61
+    r_norm = collect(range(-1.0, 1.0; length=Nr))
+    vmax = 1.10
+    vz = vmax .* max.(0.0, 1 .- r_norm.^2)
+
+    function pc_bipolar_timing(m1)
+        gmax = min(SYS.limits.Gmax, 60e-3)
+        smax = min(SYS.limits.Smax, 150.0) # clinical 3T slew cap so bipolar shrinks in both height & width
+        dt = SYS.limits.GR_Δt
+        ramp = ceil(cbrt(m1 / (2smax)) / dt) * dt
+        g = m1 / (2ramp^2)
+        g <= gmax && return (0.0, ramp, g)
+        ramp = ceil(gmax / smax / dt) * dt
+        flat = ceil(max((-3ramp + sqrt(ramp^2 + 4m1 / gmax)) / 2, 0.0) / dt) * dt
+        g = m1 / ((flat + ramp) * (flat + 2ramp))
+        return (flat, ramp, g)
+    end
+
+    function build_spoiled_pc(venc; dz=8e-3, sim_dz=dz)
+        exc = PD.build_sinc_pulse(deg2rad(15); sys=SYS, duration=0.8e-3,
+            slice_thickness=sim_dz, time_bw_product=4.0, apodization=0.46, use=Excitation())
+        # Symmetric two-sided bipolar encoding: TR 1 uses -ΔM1/2 (neg+pos), TR 2 uses +ΔM1/2 (pos+neg)
+        m1_half = 1 / (4γ * venc)
+        flat, ramp, g = pc_bipolar_timing(m1_half)
+        pos = PD.make_trapezoid(; amplitude=g * γ, flat_time=flat, rise_time=ramp, fall_time=ramp, sys=SYS)
+        neg = PD.make_trapezoid(; amplitude=-g * γ, flat_time=flat, rise_time=ramp, fall_time=ramp, sys=SYS)
+        ref_mod = Sequence(SYS)
+        ref_mod += Sequence([Grad(0.0, 0.0); Grad(0.0, 0.0); neg;;])
+        ref_mod += Sequence([Grad(0.0, 0.0); Grad(0.0, 0.0); pos;;])
+        enc_mod = Sequence(SYS)
+        enc_mod += Sequence([Grad(0.0, 0.0); Grad(0.0, 0.0); pos;;])
+        enc_mod += Sequence([Grad(0.0, 0.0); Grad(0.0, 0.0); neg;;])
+
+        # Non-balanced spoiled GRE readout: positive readout spoiler (x) + slice spoiler (z)
+        FOVx, Nx = 0.24, 32
+        spoil_x = 2.0 / (γ * (FOVx / Nx))
+        spoil_z = 2.0 / (γ * dz)
+        ro = SBB.sgre_base((FOVx, 0.24), (Nx, 1), SYS, 1 / (Nx * 10e-6);
+            spoil_area=(spoil_x, 0.0, spoil_z))(0)
+        s_ref = copy(exc) + ref_mod + copy(ro)
+        s_enc = copy(exc) + enc_mod + copy(ro)
+        return s_ref, s_enc, s_ref + s_enc
+    end
+
+    max_t_ms = 0.0
+    cases = map([60, 90, 120, 150, 200]) do vc
+        _, _, s_pc_plot = build_spoiled_pc(vc / 100.0; dz=8e-3)
+        max_t_ms = max(max_t_ms, round(1e3 * dur(s_pc_plot); digits=2))
+        s_ref, s_enc, _ = build_spoiled_pc(vc / 100.0; dz=8e-3, sim_dz=20e-3)
+        T_pc = max(dur(s_ref), dur(s_enc)) + 0.5e-3
+        dz_mat = hcat(zeros(Nr), vz .* T_pc)
+        obj = Phantom(; x=zeros(Nr), y=zeros(Nr), z=zeros(Nr), T1=fill(1.0, Nr), T2=fill(0.2, Nr),
+            motion=KomaMRI.flowpath(zeros(Nr, 2), zeros(Nr, 2), dz_mat, falses(Nr, 2), TimeRange(0.0, T_pc)))
+        m_ref = vec(simulate(obj, s_ref, SYS; verbose=false,
+            sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "sim_method"=>BlochDict(), "Δt"=>0.05e-3))[17, :, 1, 1])
+        m_enc = vec(simulate(obj, s_enc, SYS; verbose=false,
+            sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "sim_method"=>BlochDict(), "Δt"=>0.05e-3))[17, :, 1, 1])
+        dphi = angle.(m_enc ./ m_ref)
+        Dict("venc" => vc, "v_est" => r2(vc .* (dphi ./ π)), "wave" => clean_seq_plot(s_pc_plot))
+    end
+    (; data=Dict("r" => r3(r_norm), "v_true" => r2(100 .* vz), "max_t_ms" => ceil(max_t_ms * 10) / 10, "cases" => cases))
+end
+
+# ==============================================================================
+# 9. Slides 22–24: Adiabatic IR + slice-selective VD-spiral bSSFP MR Fingerprinting
+# ==============================================================================
+function simulate_mrf_demo()
+    N = 64; FOV = 0.24; Δ = FOV / N
+    coords = collect((-N÷2):(N÷2 - 1)) .* Δ
+    bp = brain_phantom2D(; ss=2)
+    t1_gt = zeros(N, N); t2_gt = zeros(N, N); pd_gt = zeros(N, N); cnt = zeros(Int, N, N)
+    for i in eachindex(bp.x)
+        bp.ρ[i] <= 0 && continue
+        ix = clamp(round(Int, bp.x[i] / Δ) + N÷2 + 1, 1, N)
+        iy = clamp(round(Int, bp.y[i] / Δ) + N÷2 + 1, 1, N)
+        t1_gt[iy, ix] += bp.T1[i]; t2_gt[iy, ix] += bp.T2[i]; pd_gt[iy, ix] += bp.ρ[i]; cnt[iy, ix] += 1
+    end
+    px, py, ρv, t1v, t2v = Float64[], Float64[], Float64[], Float64[], Float64[]
+    for iy in 1:N, ix in 1:N
+        cnt[iy, ix] == 0 && continue
+        t1 = clamp(t1_gt[iy, ix] / cnt[iy, ix], 0.25, 2.60)
+        t2 = clamp(t2_gt[iy, ix] / cnt[iy, ix], 0.03, 0.35)
+        pd = pd_gt[iy, ix] / cnt[iy, ix]
+        t1_gt[iy, ix] = 1e3 * t1; t2_gt[iy, ix] = 1e3 * t2; pd_gt[iy, ix] = pd
+        push!(px, coords[ix]); push!(py, coords[iy]); push!(ρv, pd); push!(t1v, t1); push!(t2v, t2)
+    end
+    brain_obj = Phantom(; x=px, y=py, ρ=ρv, T1=t1v, T2=t2v)
+
+    # Gary Glover (1999) slew-rate-limited spiral via KomaMRI PulseDesigner.spiral_base
+    sys_sp = Scanner(; limits=HardwareLimits(; Gmax=22e-3, Smax=120.0))
+    Nint = 8; Δθ_sp = 2π / Nint
+    sp_fn = PD.spiral_base(FOV, N, sys_sp; Nint=Nint, BW=250e3)
+    sp0 = sp_fn(0); N_adc = sp0.ADC[1].N
+    ax0 = γ * area(sp0.GR[1, 1]); ay0 = γ * area(sp0.GR[2, 1])
+    d_rew = max(dur(PD.make_trapezoid(; area=hypot(ax0, ay0), sys=sys_sp)), 1.2e-3)
+
+    inv_ad = PD.build_adiabatic_pulse(:hypsec; duration=10e-3, beta=800.0, mu=4.9, adiabaticity=4.0, sys=SYS)
+    exc_ref = PD.build_sinc_pulse(deg2rad(1.0); duration=2.0e-3, slice_thickness=8e-3,
+        time_bw_product=4.0, apodization=0.5, use=Excitation(), sys=SYS)
+    gz_ss = exc_ref.GR[3, 1]; rf_unit = exc_ref.RF[1, 1]
+    gz_rew = PD.make_trapezoid(; area=γ * area(exc_ref.GR[3, 2]), duration=1.0e-3, sys=SYS)
+    gz_bal = PD.make_trapezoid(; area=γ * area(exc_ref.GR[3, 2]), duration=d_rew, sys=SYS)
+
+    # Ma et al. (Nature 2013)-style sinusoidal flip angles (<= 60 deg, B1 <= 7.7 uT) & smooth TR (11-21 ms)
+    Nf = 240; t_idx = collect(0:Nf-1)
+    fa_deg = [begin
+        if k < 80; 5.0 + 55.0 * sin(π * k / 80)^1.2
+        elseif k < 120; 3.0 + 3.0 * sin(π * (k - 80) / 40)
+        elseif k < 195; 5.0 + 55.0 * sin(π * (k - 120) / 75)^1.2
+        else; 5.0 + 30.0 * sin(π * (k - 195) / 45)
+        end
+    end for k in t_idx]
+    tr_ms = [round(16.0 + 4.0 * sin(2π * k / 32) + 1.0 * cos(2π * k / 19); digits=1) for k in t_idx]
+    tr_s = tr_ms .* 1e-3
+    ga = π * (3 - sqrt(5))
+
+    del_s(t) = begin s = Sequence(SYS); addblock!(s, Delay(t)); s end
+    seq_2d = copy(inv_ad) + del_s(20e-3)
+    seq_dict = copy(inv_ad) + del_s(20e-3)
+    for k in 1:Nf
+        φ = isodd(k) ? 0.0 : π
+        rf_k = RF((fa_deg[k] * cis(φ)) .* rf_unit.A, rf_unit.T, rf_unit.Δf, rf_unit.delay)
+        spk = sp_fn((k - 1) * ga / Δθ_sp)
+        gxr = spk.GR[1, 1]; gyr = spk.GR[2, 1]
+        adc_k = ADC(N_adc, spk.ADC[1].T, spk.ADC[1].delay, 0.0, φ)
+        ax = γ * area(gxr); ay = γ * area(gyr)
+        shot = Sequence(SYS)
+        addblock!(shot, rf_k; z=gz_ss)
+        addblock!(shot; z=gz_rew)
+        addblock!(shot, adc_k; x=gxr, y=gyr)
+        addblock!(shot;
+            x=PD.make_trapezoid(; area=-ax, duration=d_rew, sys=SYS),
+            y=PD.make_trapezoid(; area=-ay, duration=d_rew, sys=SYS),
+            z=gz_bal)
+        d_fill = max(tr_s[k] - dur(shot), 1e-4)
+        addblock!(shot, Delay(d_fill))
+        seq_2d += shot
+
+        shot1 = Sequence(SYS)
+        addblock!(shot1, rf_k; z=gz_ss)
+        addblock!(shot1, Delay(dur(gz_rew)))
+        addblock!(shot1, ADC(1, 0.0, 0.0, 0.0, φ))
+        addblock!(shot1, Delay(dur(spk) + d_rew + d_fill))
+        seq_dict += shot1
+    end
+
+    T1_grid = vcat(0.25:0.05:1.5, 1.6:0.1:2.6)
+    T2_grid = vcat(0.03:0.005:0.15, 0.16:0.015:0.36)
+    dt1, dt2 = Float64[], Float64[]
+    for t1 in T1_grid, t2 in T2_grid
+        t2 <= 0.7 * t1 && (push!(dt1, t1); push!(dt2, t2))
+    end
+    dict_obj = Phantom(; x=zeros(length(dt1)), T1=dt1, T2=dt2)
+    Dmat = ComplexF64.(simulate(dict_obj, seq_dict, SYS; verbose=false,
+        sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "sim_method"=>BlochDict(), "Δt"=>0.5e-3))[:, :, 1, 1])
+    Dnorm = Dmat ./ max.(sqrt.(sum(abs2, Dmat; dims=1)), 1e-12)
+
+    tissues = [("White matter", 569, 70), ("Gray matter", 833, 83), ("CSF", 2569, 329), ("Muscle", 900, 47), ("Fat", 350, 70)]
+    tissue_obj = Phantom(; x=zeros(length(tissues)), T1=[t[2]*1e-3 for t in tissues], T2=[t[3]*1e-3 for t in tissues])
+    D_tiss = ComplexF64.(simulate(tissue_obj, seq_dict, SYS; verbose=false,
+        sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "sim_method"=>BlochDict(), "Δt"=>0.5e-3))[:, :, 1, 1])
+    fp_curves = [begin
+        v = abs.(D_tiss[:, j])
+        Dict("legend" => "$(tissues[j][1]) ($(tissues[j][2])/$(tissues[j][3]) ms)",
+             "short" => tissues[j][1], "sig" => r3(v ./ max(maximum(v), 1e-12)))
+    end for j in eachindex(tissues)]
+
+    raw_2d = simulate(brain_obj, seq_2d, SYS; verbose=false,
+        sim_params=Dict{String,Any}("gpu"=>false, "return_type"=>"mat", "Δt"=>0.5e-3))
+    _, k_adc = get_kspace(seq_2d)
+    ks = reshape(raw_2d[:, 1, 1], N_adc, Nf)
+    kx_norm = reshape(k_adc[:, 1] .* Δ, N_adc, Nf)
+    ky_norm = reshape(k_adc[:, 2] .* Δ, N_adc, Nf)
+    dkx = vcat(diff(kx_norm[:, 1]), kx_norm[end, 1] - kx_norm[end - 1, 1])
+    dky = vcat(diff(ky_norm[:, 1]), ky_norm[end, 1] - ky_norm[end - 1, 1])
+    dcf = hypot.(dkx, dky) .+ 1e-6
+    dcf ./= mean(dcf)
+
+    plans = [begin
+        nodes = Matrix{Float64}(undef, 2, N_adc)
+        nodes[1, :] .= clamp.(ky_norm[:, k], -0.4999, 0.4999)
+        nodes[2, :] .= clamp.(kx_norm[:, k], -0.4999, 0.4999)
+        plan_nfft(nodes, (N, N); m=4, σ=2.0)
+    end for k in 1:Nf]
+    shots = zeros(ComplexF64, N, N, Nf)
+    for k in 1:Nf
+        shots[:, :, k] = adjoint(plans[k]) * (ks[:, k] .* dcf)
+    end
+
+    # Rank-6 SVD subspace CG starting from X = 0 (DCF-weighted normal equation)
+    Ur = svd(Dnorm).U[:, 1:6]
+    B = zeros(ComplexF64, N, N, 6)
+    for k in 1:Nf
+        sk = shots[:, :, k]
+        for r in 1:6; @. B[:, :, r] += conj(Ur[k, r]) * sk; end
+    end
+    function apply_A(X)
+        Y = zeros(ComplexF64, N, N, 6)
+        tmp = zeros(ComplexF64, N, N)
+        for k in 1:Nf
+            fill!(tmp, 0)
+            for s in 1:6; @. tmp += Ur[k, s] * X[:, :, s]; end
+            yk = adjoint(plans[k]) * ((plans[k] * tmp) .* dcf)
+            for r in 1:6; @. Y[:, :, r] += conj(Ur[k, r]) * yk; end
+        end
+        Y
+    end
+    X = zeros(ComplexF64, N, N, 6); R = copy(B); P_cg = copy(R); rsold = real(dot(R, R))
+    for _ in 1:8
+        AP = apply_A(P_cg)
+        α = rsold / max(real(dot(P_cg, AP)), 1e-18)
+        @. X += α * P_cg; @. R -= α * AP
+        rsnew = real(dot(R, R))
+        @. P_cg = R + (rsnew / max(rsold, 1e-18)) * P_cg
+        rsold = rsnew
+    end
+    D_sub = Ur' * Dnorm
+    t1_est = zeros(N, N); t2_est = zeros(N, N)
+    for iy in 1:N, ix in 1:N
+        pd_gt[iy, ix] == 0 && continue
+        best = argmax(abs.(D_sub' * vec(X[iy, ix, :])))
+        t1_est[iy, ix] = 1e3 * dt1[best]; t2_est[iy, ix] = 1e3 * dt2[best]
+    end
+
+    # Pack all 240 consecutive spiral shots (1..240) as compact UInt8 base64 (row-major N x N per shot)
+    buf = Vector{UInt8}(undef, N * N * Nf)
+    pos = 1
+    for k in 1:Nf
+        im = abs.(shots[:, :, k])
+        mx = max(maximum(im), 1e-12)
+        for iy in 1:N, ix in 1:N
+            buf[pos] = round(UInt8, clamp(255.0 * im[iy, ix] / mx, 0.0, 255.0))
+            pos += 1
+        end
+    end
+    mat2json(M) = [[round(M[iy, ix]; digits=0) for ix in 1:N] for iy in 1:N]
+
+    (; seq_2d, data=Dict(
+        "n_shots" => Nf, "n_pix" => N, "idx" => collect(1:Nf),
+        "fa_deg" => round.(fa_deg; digits=1),
+        "fingerprints" => fp_curves, "shots_b64" => base64encode(buf),
+        "t1_gt" => mat2json(t1_gt), "t1_est" => mat2json(t1_est),
+        "t2_gt" => mat2json(t2_gt), "t2_est" => mat2json(t2_est),
+        "lipari" => QMRI_COLORS["lipari"], "navia" => QMRI_COLORS["navia"],
+    ))
+end
+
+spoiler_data = simulate_spoiler_pitfall()
+dummy_data   = simulate_dummy_pitfall()
+cs_data      = simulate_cs_pitfall()
+t1_res       = simulate_t1_mapping()
+t1_data      = t1_res.data
+megre_res    = simulate_megre_t2star()
+megre_data   = megre_res.data
+t2prep_data  = simulate_t2prep_bssfp()
+pgse_data    = simulate_pgse_brownian()
+pc_res       = simulate_phase_contrast()
+pc_data      = pc_res.data
+mrf_res      = simulate_mrf_demo()
+mrf_data     = mrf_res.data
+```
+
+# Multi-coil simulation enables assessing parallel and accelerated imaging {#recap-multicoil .lesson}
+
+```{julia}
+#| output: false
+recap_data = let
+    m0 = Float64.(PNGFiles.load(joinpath(@__DIR__, "..", "8", "figures", "brain-density.png")))
+    m0 ./= maximum(m0)
+    N = size(m0, 1); FOV = 0.24; Δ = FOV / N; nc = 16
+    xs = collect((-N÷2):(N÷2 - 1)) .* Δ
+    gx = [x for _ in xs, x in xs]; gy = [y for y in xs, _ in xs]
+    rec = BirdcageCoilSens(; ncoils=nc, radius=0.18)
+    Sraw = reshape(KomaMRI.KomaMRIBase.get_sens(rec, vec(gx), vec(gy), zeros(N*N)), N, N, nc)
+    S = Sraw ./ max.(sqrt.(sum(abs2, Sraw; dims=3)), 1e-12)
+
+    # 16 per-coil reconstructed images for interactive Coil 1..16 slider (matching Koma UI multi-coil recon)
+    coil_imgs = [abs.(S[:, :, c] .* m0) for c in 1:nc]
+    vmax_c = quantile(reduce(vcat, vec.(coil_imgs)), 0.995)
+    coils_list = [rows(r3(clamp.(im ./ max(vmax_c, 1e-12), 0.0, 1.0))) for im in coil_imgs]
+
+    fft_i(x) = fftshift(fft(ifftshift(x))) / N
+    ifft_i(y) = fftshift(ifft(ifftshift(y))) * N
+    fwd16(m, msk) = cat([msk .* fft_i(S[:, :, c] .* m) for c in 1:nc]...; dims=3)
+    adj16(y, msk) = sum(conj.(S[:, :, c]) .* ifft_i(msk .* y[:, :, c]) for c in 1:nc)
+
+    # 4x uniform Cartesian SENSE (24 / 96 lines, 16 coils)
+    mask4_u = zeros(Bool, N, N); mask4_u[1:4:N, :] .= true
+    k4_u = fwd16(ComplexF64.(m0), mask4_u)
+    sense_aliased = sqrt.(sum(abs2.(ifft_i(k4_u[:, :, c])) for c in 1:nc))
+    b_s = adj16(k4_u, mask4_u)
+    x_s = zeros(ComplexF64, N, N); r_s = copy(b_s); p_s = copy(r_s); rs = real(dot(r_s, r_s))
+    for _ in 1:30
+        Ap = adj16(fwd16(p_s, mask4_u), mask4_u)
+        α = rs / max(real(dot(p_s, Ap)), 1e-18)
+        @. x_s += α * p_s; @. r_s -= α * Ap; rsn = real(dot(r_s, r_s))
+        @. p_s = r_s + (rsn / max(rs, 1e-18)) * p_s; rs = rsn
+    end
+
+    # 4x variable-density Cartesian CS Wavelet l1 (24 / 96 lines, 16 coils — same 4x acceleration!)
+    rng = MersenneTwister(214)
+    ky = collect(-N÷2:(N÷2 - 1))
+    keep = abs.(ky) .<= 3
+    cand = findall(.!keep)
+    probs = 1 ./ (abs.(ky[cand]) .^ 1.4 .+ 3.0)
+    while count(keep) < 24
+        idx = cand[findfirst(cumsum(probs) ./ sum(probs) .>= rand(rng))]
+        keep[idx] = true
+    end
+    mask4_vd = repeat(keep, 1, N)
+    kfull16 = cat([fft_i(S[:, :, c] .* ComplexF64.(m0)) for c in 1:nc]...; dims=3)
+    k4_vd = mask4_vd .* (kfull16 .+ 0.006 .* (randn(rng, N, N, nc) .+ 1im .* randn(rng, N, N, nc)) ./ sqrt(2))
+    cs_aliased = sqrt.(sum(abs2.(ifft_i(k4_vd[:, :, c])) for c in 1:nc))
+    wt = wavelet(WT.db2); ll_sz = N >> 3
+    shrink(v, τ) = abs(v) <= τ ? zero(v) : v * (1 - τ / abs(v))
+    m_cs = zeros(ComplexF64, N, N); z_cs = copy(m_cs); t_cs = 1.0
+    for _ in 1:140
+        q = z_cs .- adj16(fwd16(z_cs, mask4_vd) .- k4_vd, mask4_vd)
+        cw = dwt(q, wt, 3); ll = copy(cw[1:ll_sz, 1:ll_sz])
+        cw .= shrink.(cw, 0.0012); cw[1:ll_sz, 1:ll_sz] .= ll
+        m_new = idwt(cw, wt, 3)
+        if real(dot(z_cs .- m_new, m_new .- m_cs)) > 0
+            t_cs = 1.0; z_cs = copy(m_new)
+        else
+            t_new = 0.5 * (1 + sqrt(1 + 4 * t_cs^2))
+            z_cs = m_new .+ ((t_cs - 1) / t_new) .* (m_new .- m_cs); t_cs = t_new
+        end
+        m_cs = m_new
+    end
+
+    norm01(a) = rows(r3(clamp.(abs.(a) ./ max(maximum(abs, a), 1e-12), 0.0, 1.0)))
+    Dict("coils" => coils_list,
+         "sense_in" => norm01(sense_aliased), "sense_out" => norm01(x_s),
+         "cs_in" => norm01(cs_aliased), "cs_out" => norm01(m_cs))
+end
+```
+
+:::: {.columns .v-center}
+::: {.column .recap-code width="43%"}
+```{=html}
+<div style="display: flex; flex-direction: column; align-items: center;">
+  <div id="recap-coil-img" style="width: 248px; height: 248px; margin: 0 auto;"></div>
+  <div id="recap-coil-ctrl" class="control" style="width: 360px; height: 78px; margin: 2px auto 6px;"></div>
+</div>
+```
+
+```julia
+sys = Scanner(;
+    receiver = BirdcageCoilSens(ncoils=16)
+) # or ArbitraryCoilSens(x, y, z, maps)
+raw = simulate(obj, seq, sys)
+```
+:::
+::: {.column .recap-code width="57%"}
+::::: {.panel-tabset}
+
+## SENSE
+
+::: {.equation style="font-size: 24px; margin: 2px 0 4px;"}
+$$\min_{\boldsymbol{m}}\;\tfrac{1}{2}\left\|\mathbf{E}\boldsymbol{m} - \boldsymbol{s}\right\|_2^2$$
+:::
+
+```{=html}
+<div class="recap-img-pair">
+  <div><div class="figure-label">4× uniform SoS</div><div id="recap-sense-in" class="recap-sq"></div></div>
+  <div class="recap-arrow">→</div>
+  <div><div class="figure-label">SENSE recon</div><div id="recap-sense-out" class="recap-sq"></div></div>
+</div>
+```
+
+```julia
+# MRIReco.jl
+params = Dict(:reco => "multiCoil", :reconSize => (N, N),
+    :senseMaps => maps, :solver => CGNR, :iterations => 30)
+m_sense = reconstruction(AcquisitionData(raw), params)
+
+# BART (BartIO.jl)
+maps    = BartIO.bart(1, "ecalib -m1", kdata_cal)
+m_sense = BartIO.bart(1, "pics -S -l2 -r 0.01 -t", traj, kdata, maps)
+```
+
+## Compressed Sensing
+
+::: {.equation style="font-size: 24px; margin: 2px 0 4px;"}
+$$\min_{\boldsymbol{m}}\;\tfrac{1}{2}\left\|\mathbf{E}\boldsymbol{m} - \boldsymbol{s}\right\|_2^2 + \lambda\mathcal{R}(\boldsymbol{m})$$
+:::
+
+```{=html}
+<div class="recap-img-pair">
+  <div><div class="figure-label">4× VD SoS</div><div id="recap-cs-in" class="recap-sq"></div></div>
+  <div class="recap-arrow">→</div>
+  <div><div class="figure-label">CS Wavelet ℓ₁</div><div id="recap-cs-out" class="recap-sq"></div></div>
+</div>
+```
+
+```julia
+# MRIReco.jl
+params = Dict(:reco => "multiCoil", :reconSize => (N, N),
+    :senseMaps => maps, :solver => FISTA,
+    :reg => L1Regularization(λ), :sparseTrafo => "Wavelet")
+m_cs = reconstruction(AcquisitionData(raw), params)
+
+# BART (BartIO.jl)
+m_wav = BartIO.bart(1, "pics -S -R W:7:0:$λ -t", traj, kdata, maps)
+m_tv  = BartIO.bart(1, "pics -S -R T:7:0:$λ -t", traj, kdata, maps)
+```
+
+:::::
+:::
+::::
+
+::: {.slide-reference}
+[KomaMRI Multi-Coil](https://juliahealth.org/KomaMRI.jl/stable/tutorial/gen-11-MultiCoil) · [MRIReco.jl](https://github.com/MagneticResonanceImaging/MRIReco.jl) · [BART](https://mrirecon.codeberg.page/)
+:::
+
+# Lab 8: Spoiling needs enough spins along $x$ and $z$ {#pitfall-spoilers .lesson}
+
+```{=html}
+<div class="figure-row three">
+  <div><div class="figure-label">Calibration SOS <span class="figure-sub">N<sub>cycles</sub> = (2, 0, 2)</span></div><div id="spoiler-sos" class="sq-chart"></div></div>
+  <div><div class="figure-label">Estimated coil 1</div><div id="spoiler-c1" class="sq-chart"></div></div>
+  <div><div class="figure-label">Ground truth</div><div id="spoiler-gt" class="sq-chart"></div></div>
+</div>
+<div id="spoiler-control" class="control show-steps"></div>
+```
+
+# Lab 8: Steady state requires enough dummy shots {#pitfall-dummies .lesson}
+
+```{=html}
+<div class="figure-row two">
+  <div><div class="figure-label">Signal evolution</div><div id="dummy-curve" class="chart"></div></div>
+  <div><div class="figure-label">k-space weighting (center-out)</div><div id="dummy-kspace" class="chart"></div></div>
+</div>
+<div id="dummy-control" class="control show-steps"></div>
+```
+
+# Lab 8: Dummy shots reduce true acceleration {#pitfall-speedup .lesson}
+
+::: {.speedup-eqs}
+$$R_{\mathrm{eff}} = \frac{(N_{\mathrm{dummy}} + N_{\mathrm{shots},1\times})\,\mathrm{TR}}{(N_{\mathrm{dummy}} + N_{\mathrm{shots},4\times})\,\mathrm{TR}} < 4$$
+:::
+
+# Lab 8: CS needs <span style="text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 3px;">incoherence</span> and a <span style="text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 3px;">sparse prior</span> {#pitfall-cs .lesson}
+
+```{=html}
+<div class="figure-row three">
+  <div><div class="figure-label">Wavelet ℓ₁</div><div class="cs-wrap"><div id="cs-wav" class="sq-chart"></div><span class="cs-badge ok" aria-label="Good"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span></div></div>
+  <div><div class="figure-label">Total variation</div><div class="cs-wrap"><div id="cs-tv" class="sq-chart"></div><span class="cs-badge ok" aria-label="Good"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span></div></div>
+  <div><div class="figure-label">Image-domain ℓ₂</div><div class="cs-wrap"><div id="cs-l2" class="sq-chart"></div><span class="cs-badge no" aria-label="Aliased"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></div></div>
+</div>
+```
+
+::: {.slide-note style="text-align: center; font-size: 24px; margin-top: 14px;"}
+3× variable-density Cartesian sampling
+:::
+
+# Qualitative contrast depends on the scanner.<br>Can we measure tissue properties directly? {#transition-qmri .center .transition-slide}
+
+# <span style="text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 3px;">Quantitative MRI</span> recovers intrinsic tissue maps {#qualitative-vs-quantitative .lesson}
+
+```{=html}
+<div class="qmri-compare">
+  <div>
+    <div class="figure-label">Contrast-weighted</div>
+    <div id="qmri-qual" class="sq-q"></div>
+  </div>
+  <div class="qmri-arrow">→</div>
+  <div>
+    <div class="figure-label map-label">T₁ map</div>
+    <div id="qmri-t1" class="map-q"></div>
+  </div>
+  <div>
+    <div class="figure-label map-label">T₂ map</div>
+    <div id="qmri-t2" class="map-q"></div>
+  </div>
+</div>
+```
+
+::: {.fragment .takeaway style="text-align: center; margin-top: 44px; font-size: 30px; color: #8c1515;"}
+**Why would we care about quantitative maps?**
+:::
+
+# Quantitative MRI can produce useful clinical biomarkers {#qmri-clinical .lesson}
+
+```{=html}
+<div class="qmri-clinical-grid" style="row-gap: 44px; margin-top: 22px;">
+  <div class="qmri-clinical-card">
+    <img src="figures/clinical-t1.png" alt="Short-axis cardiac T1 map in Lipari colormap">
+    <div class="card-title">T<sub>1</sub></div>
+    <div class="card-sub">Fibrosis, infiltration &amp; MS</div>
+  </div>
+  <div class="qmri-clinical-card">
+    <img src="figures/clinical-t2.png" alt="Short-axis cardiac T2 map in Navia colormap">
+    <div class="card-title">T<sub>2</sub></div>
+    <div class="card-sub">Edema, inflammation &amp; cartilage</div>
+  </div>
+  <div class="qmri-clinical-card">
+    <img src="figures/clinical-t2star.png" alt="Short-axis cardiac T2* map showing acute myocardial hemorrhage">
+    <div class="card-title">T<sub>2</sub>*</div>
+    <div class="card-sub">Iron overload &amp; hemorrhage</div>
+  </div>
+  <div class="qmri-clinical-card">
+    <img src="figures/clinical-qsm.png" alt="Axial brain quantitative susceptibility map">
+    <div class="card-title">ΔB<sub>0</sub> / QSM</div>
+    <div class="card-sub">Brain iron, microbleeds &amp; calcification</div>
+  </div>
+  <div class="qmri-clinical-card">
+    <img src="figures/clinical-diffusion.png" alt="Axial brain ADC diffusion map in acute ischemic stroke">
+    <div class="card-title">Diffusion</div>
+    <div class="card-sub">Acute stroke, tumors &amp; tractography</div>
+  </div>
+  <div class="qmri-clinical-card">
+    <img src="figures/clinical-velocity.png" alt="4D-Flow MRI velocity jet across stenotic aortic valve">
+    <div class="card-title">Velocity</div>
+    <div class="card-sub">Blood flow, valve stenosis &amp; shunts</div>
+  </div>
+</div>
+```
+
+::: {.slide-reference}
+[Lyu et al., *JCMR* (2023)](https://doi.org/10.1186/s12968-023-00973-6) · [Chen et al., *JCMR* (2021)](https://doi.org/10.1186/s12968-021-00779-4) · [Nikparast et al., *Insights Imaging* (2022)](https://doi.org/10.1186/s13244-022-01207-6) · [Wikimedia Commons (CC BY 4.0)](https://commons.wikimedia.org/wiki/File:DWE_MRI_of_cerebral_infarction.png) · [Gorecka et al., *JCMR* (2022)](https://doi.org/10.1186/s12968-022-00882-0)
+:::
+
+# Inversion recovery samples $T_1$ relaxation {#ideal-t1 .lesson}
+
+::: {.equation style="font-size: 28px; margin: 2px 0 6px;"}
+$$M_z(\mathrm{TI}) = M_0\left(1 - 2\,\mathrm{e}^{-\mathrm{TI}/T_1}\right)$$
+:::
+
+```{=html}
+<div id="ideal-t1-curve"></div>
+<div class="t1-snaps-row">
+  <div><div class="figure-label" style="color: #238b59;">TI = 150 ms</div><div id="t1-snap-0" class="sq-mini"></div></div>
+  <div><div class="figure-label" style="color: #c6a400;">TI = 400 ms</div><div id="t1-snap-1" class="sq-mini"></div></div>
+  <div><div class="figure-label" style="color: #db4654;">TI = 600 ms</div><div id="t1-snap-2" class="sq-mini"></div></div>
+  <div><div class="figure-label" style="color: #17a2b8;">TI = 1800 ms</div><div id="t1-snap-3" class="sq-mini"></div></div>
+</div>
+```
+
+# Look-Locker samples multiple TIs per inversion {#look-locker .lesson}
+
+::: {.equation style="font-size: 24px; margin: 0 0 4px;"}
+$$M_z(t) = A - B\,\mathrm{e}^{-t/T_1^*}, \qquad T_1 \approx T_1^*\!\left(\frac{B}{A} - 1\right)$$
+:::
+
+```{=html}
+<div id="ll-combined" style="height: 365px;"></div>
+<div id="ll-control" class="control show-steps" style="height: 104px; margin-top: 0;"></div>
+```
+
+::: {.slide-reference}
+[Look &amp; Locker, *Rev Sci Instrum* (1970)](https://doi.org/10.1063/1.1684482)
+:::
+
+# MOLLI adds ECG triggers to facilitate cardiac $T_1$ mapping {#molli-triggering .lesson}
+
+:::: {.columns .v-center}
+::: {.column width="65%"}
+::: {.code-bar}
+```julia
+seq = read_seq("OpenMOLLI_Linear.seq")
+physio = CardiacSignal(; heart_rate=1.0) # 60 bpm R-peak triggers
+plot_seq(seq; physio)
+raw = simulate(obj, seq, sys; physio)
+```
+:::
+
+```{julia}
+seq_molli = Logging.with_logger(Logging.NullLogger()) do
+    read_seq("OpenMOLLI_Linear.seq")
+end
+physio_molli = CardiacSignal(; heart_rate=1.0)
+p_molli = plot_seq(seq_molli; physio=physio_molli, show_rf_frame=false, height=368)
+for tr in p_molli.data
+    get(tr, :name, "") == "|B1|_AM" && (tr.name = "B₁")
+    get(tr, :visible, true) == "legendonly" && (tr.showlegend = false)
+end
+p_molli.layout.paper_bgcolor = "rgba(0,0,0,0)"
+p_molli.layout.updatemenus = []
+p_molli.layout.xaxis[:automargin] = true
+p_molli.layout.yaxis[:automargin] = true
+p_molli.layout.yaxis2[:title] = attr(text="ECG", font=attr(size=12), standoff=8)
+p_molli.layout.margin = attr(l=62, r=12, t=22, b=34)
+p_molli.config = bios_config()
+p_molli
+```
+:::
+::: {.column width="35%"}
+<div class="figure-label" style="font-size: 20px; margin-bottom: 4px;">8 diastolic TI images</div>
+
+![](figures/openmolli-invivo-ti-heart.png){height=510px style="display: block; margin: 0 auto;" fig-alt="Eight diastolic short-axis cardiac MOLLI inversion-time images zoomed on the heart"}
+:::
+::::
+
+::: {.slide-reference}
+[Messroghli et al., *MRM* (2004)](https://doi.org/10.1002/mrm.20110) · [Gaspar et al., *MRM* (2024)](https://doi.org/10.1002/mrm.30080)
+:::
+
+# Closing the loop using simulations {#open-molli .lesson}
+
+::: {.figure-centered}
+![](figures/openmolli-closing-loop.png){height=495px style="display: block; margin: 0 auto;" fig-alt="Closing the loop using simulations: Pulseq to KomaMRI simulated MRD data to Docker OpenRecon TI images and T1 map"}
+:::
+
+::: {.slide-reference}
+[Castillo-Passi, *Open-source MRI Reconstruction Tools II*, ISMRM (2026)](https://docs.google.com/presentation/d/1ngMXrA2yJdGWGt5WCJ_Tzqs8waXrY_nj4OqX9W7tHIY/edit) · [Gaspar et al., *MRM* (2024)](https://doi.org/10.1002/mrm.30080) · *Thanks to T. Küstner, D. Amsel &amp; S. Bollmann
+:::
+
+# Simulating $T_2^*$ requires Lorentzian off-resonance {#t2star-phantom .lesson}
+
+:::: {.columns .v-center}
+::: {.column .t2s-eqs width="50%"}
+$$\frac{1}{T_2^*} = \frac{1}{T_2} + \frac{1}{T_2'}$$
+
+$$\Delta\omega = \frac{1}{T_2'}\tan\!\left[\pi\!\left(u - \tfrac{1}{2}\right)\right],\; u \sim U(0, 1)$$
+
+::: {.code-bar style="margin-top: 18px;"}
+```julia
+r2p = 1 / T2star - 1 / T2
+us = range(0.015, 0.985; length=45)
+Δw = [r2p * tan(π * (u - 0.5)) for u in us]
+```
+:::
+:::
+::: {.column width="50%"}
+```{julia}
+cdf_T = 0.05
+cdf_w = collect(range(-150.0, 150.0; length=601))
+cdf_u = collect(range(0.1, 0.9; length=9))
+cdf_q = tan.(π .* (cdf_u .- 0.5)) ./ cdf_T
+cdf_shapes = reduce(vcat, [[
+    attr(type="line", x0=-150, x1=q, y0=u, y1=u, line=attr(color=BIOS_COLORS.purple, width=1.5)),
+    attr(type="line", x0=q, x1=q, y0=0, y1=u, line=attr(color=BIOS_COLORS.purple, width=1.5, dash="dot")),
+] for (q, u) in zip(cdf_q, cdf_u)])
+bios_plot([
+    scatter(x=cdf_w, y=0.5 .+ atan.(cdf_T .* cdf_w) ./ π, line=attr(color=BIOS_COLORS.blue, width=3),
+        showlegend=false, hovertemplate="ω = %{x:.1f} rad/s<br>P(ω) = %{y:.3f}<extra></extra>"),
+    scatter(mode="markers", x=cdf_q, y=cdf_u, marker=attr(color=BIOS_COLORS.purple, size=7),
+        showlegend=false, hovertemplate="u = %{y:.1f}<br>ω = %{x:.1f} rad/s<extra></extra>"),
+]; height=425, font_size=19, margin=attr(l=72, r=14, t=12, b=62), shapes=cdf_shapes,
+    xaxis=bios_axis(title=attr(text="Δω (rad/s)"), range=[-150, 150], tickvals=[-100, 0, 100]),
+    yaxis=bios_axis(title=attr(text="P(Δω)"), range=[0, 1], dtick=0.2))
+```
+:::
+::::
+
+# Multi-echo GRE maps $T_2^*$ and $\Delta B_0$ {#megre-t2star .lesson}
+
+::: {.equation style="font-size: 26px; margin: 2px 0 6px;"}
+$$S(\mathrm{TE}_n) = S_0\,\mathrm{e}^{-\mathrm{TE}_n / T_2^*}\,\mathrm{e}^{-\mathrm{i}\gamma\,\Delta B_0\,\mathrm{TE}_n}$$
+:::
+
+:::: {.megre-body}
+::: {.megre-left}
+::: {#megre-seq-wrap}
+```{julia}
+megre_echo_windows = let
+    s = megre_res.seq_1tr
+    t0s = KomaMRI.KomaMRIBase.get_block_start_times(s)
+    wins = Vector{Vector{Float64}}()
+    for (b, t0) in zip(s, t0s)
+        if b.ADC[1].N > 0
+            a = b.ADC[1]
+            x0 = 1e3 * (t0 + a.delay)
+            x1 = 1e3 * (t0 + a.delay + a.T)
+            push!(wins, round.([x0, 0.5 * (x0 + x1), x1]; digits=3))
+        end
+    end
+    wins
+end
+p_megre = clean_seq_plot(megre_res.seq_1tr; height=300, font_size=14, margin=attr(l=50, r=10, t=30, b=36))
+style_seq_axes!(p_megre)
+p_megre.layout.yaxis[:nticks] = 5
+p_megre
+```
+:::
+
+```{=html}
+<div id="megre-control" class="control show-steps"></div>
+```
+:::
+::: {.megre-right}
+```{=html}
+<div class="megre-top-mag">
+  <div class="figure-label">Magnitude |I(TE)|</div>
+  <div id="megre-mag" class="megre-sq"></div>
+</div>
+<div class="megre-bottom-maps">
+  <div><div class="figure-label map-label">T₂* map</div><div id="megre-t2s" class="megre-map"></div></div>
+  <div><div class="figure-label map-label">ΔB₀ map</div><div id="megre-b0" class="megre-map"></div></div>
+</div>
+```
+:::
+::::
+
+# Adiabatic $T_2$-prepared bSSFP maps $T_2$ {#t2prep-bssfp .lesson}
+
+::: {.equation}
+$$S(T_{\mathrm{prep}}) = S_0\,\mathrm{e}^{-T_{\mathrm{prep}} / T_2}$$
+:::
+
+:::: {.columns .v-center}
+::: {.column width="54%"}
+```{julia}
+physio_t2p = CardiacSignal(; heart_rate=1.0)
+p_t2p = plot_seq(t2prep_data.seq_full; physio=physio_t2p, slider=true, show_rf_frame=false, height=420)
+for tr in p_t2p.data
+    get(tr, :name, "") == "|B1|_AM" && (tr.name = "B₁")
+    get(tr, :visible, true) == "legendonly" && (tr.showlegend = false)
+end
+# Zoom initially onto the T_prep = 25 ms adiabatic T2prep + bSSFP beat while keeping full triggered seq in slider
+trig_tr = filter(tr -> get(tr, :name, "") == "Trigger", p_t2p.data)
+uniq_trigs = isempty(trig_tr) ? Float64[] : unique(Float64.(filter(v -> v isa Number && isfinite(v), trig_tr[1].x)))
+t_beat2 = length(uniq_trigs) >= 2 ? uniq_trigs[2] : 3000.0
+p_t2p.layout.xaxis[:range] = [t_beat2 + 548.0, t_beat2 + 610.0]
+p_t2p.layout.xaxis[:rangeslider] = attr(visible=true, thickness=0.14)
+p_t2p.layout.paper_bgcolor = "rgba(0,0,0,0)"
+p_t2p.layout.updatemenus = []
+p_t2p.layout.xaxis[:automargin] = true
+p_t2p.layout.yaxis[:automargin] = true
+p_t2p.layout.yaxis2[:title] = attr(text="ECG", font=attr(size=12), standoff=6)
+p_t2p.layout.margin = attr(l=54, r=12, t=22, b=36)
+p_t2p.config = bios_config()
+p_t2p
+```
+:::
+::: {.column width="46%"}
+```{julia}
+tp_dense = collect(0.0:1.0:90.0)
+t2p_cols = [BIOS_COLORS.blue, BIOS_COLORS.orange, BIOS_COLORS.red]
+t2p_traces = GenericTrace[]
+for j in 1:3
+    push!(t2p_traces, scatter(x=tp_dense, y=exp.(-tp_dense ./ t2prep_data.fitted[j]),
+        mode="lines", showlegend=false, line=attr(color=t2p_cols[j], width=2.5, dash="dot")))
+    push!(t2p_traces, scatter(x=t2prep_data.tpreps_ms, y=t2prep_data.sigs[:, j],
+        mode="markers", name=t2prep_data.names[j],
+        marker=attr(color=t2p_cols[j], size=11)))
+end
+bios_plot(t2p_traces; height=405, font_size=17, margin=attr(l=62, r=15, t=28, b=55),
+    legend=attr(x=0.97, xanchor="right", y=0.97, yanchor="top", bgcolor="rgba(255,255,255,0.85)", font=attr(size=15)),
+    xaxis=bios_axis(title=attr(text="T<sub>prep</sub> (ms)"), range=[-3, 92]),
+    yaxis=bios_axis(title=attr(text="Normalized |S|"), range=[0, 1.06]))
+```
+:::
+::::
+
+::: {.slide-reference}
+[Si et al., *Prog NMR Spectrosc* (2025)](https://doi.org/10.1016/j.pnmrs.2025.101561)
+:::
+
+# We encoded relaxation into magnitude.<br>What about motion and phase? {#transition-motion .center .transition-slide}
+
+# KomaMRI models phantom motion via `obj.motion` {#koma-motion-model .lesson}
+
+:::: {.columns .v-center}
+::: {.column width="46%"}
+![](figures/motion-model-koma.svg){height=470px style="display: block; margin: 0 auto;" fig-alt="KomaMRI Motion(action, time, spins) model schematic"}
+:::
+::: {.column .clean-list width="54%"}
+- **`action`:** motion type
+  - Rigid & periodic: `Translate`, `Rotate`, `HeartBeat`
+  - Arbitrary trajectories: `Path` (non-rigid, diffusion, etc.), `FlowPath` (inflow/outflow)
+- **`time`:** timing curve (`TimeRange`, `TimeCurve`)
+- **`spins`:** target subset (`AllSpins`, `SpinRange`)
+- Compose multiple motions in a `MotionList`
+:::
+::::
+
+::: {.slide-reference}
+[Villacorta-Aylagas et al., *MRM* (2026)](https://doi.org/10.1002/mrm.70145)
+:::
+
+# Koma has composable motions {#koma-rigid-motion .lesson}
+
+::::: {.panel-tabset}
+
+## `translate`
+
+:::: {.columns .v-center}
+::: {.column width="40%"}
+::: {.code-bar}
+```julia
+obj = brain_phantom2D(; ss=8)
+tr  = TimeRange(0.0, 1.0)
+obj.motion = translate(
+    3e-2, 0, 0, tr, AllSpins()
+)
+plot_phantom_map(
+    obj, :T1; time_samples=6, darkmode=true
+)
+```
+:::
+:::
+::: {.column width="60%"}
+```{julia}
+function rigid_panel(motion)
+    o = brain_phantom2D(; ss=8)
+    o.motion = motion
+    p = plot_phantom_map(o, :T1; time_samples=6, darkmode=true, height=468)
+    p.layout.paper_bgcolor = "rgba(0,0,0,0)"
+    p.layout.margin = attr(l=24, r=68, t=38, b=28)
+    p.config = bios_config()
+    p
+end
+tr_r = TimeRange(0.0, 1.0)
+m_t = translate(3e-2, 0.0, 0.0, tr_r, AllSpins())
+m_r = rotate(0.0, 0.0, 45.0, tr_r, AllSpins())
+rigid_panel(m_t)
+```
+:::
+::::
+
+## `rotate`
+
+:::: {.columns .v-center}
+::: {.column width="40%"}
+::: {.code-bar}
+```julia
+obj = brain_phantom2D(; ss=8)
+tr  = TimeRange(0.0, 1.0)
+obj.motion = rotate(
+    0, 0, 45.0, tr, AllSpins()
+)
+plot_phantom_map(
+    obj, :T1; time_samples=6, darkmode=true
+)
+```
+:::
+:::
+::: {.column width="60%"}
+```{julia}
+rigid_panel(m_r)
+```
+:::
+::::
+
+## `MotionList`
+
+:::: {.columns .v-center}
+::: {.column width="40%"}
+::: {.code-bar}
+```julia
+obj = brain_phantom2D(; ss=8)
+tr  = TimeRange(0.0, 1.0)
+obj.motion = MotionList(
+    translate(3e-2, 0, 0, tr, AllSpins()),
+    rotate(0, 0, 45.0, tr, AllSpins()),
+)
+plot_phantom_map(
+    obj, :T1; time_samples=6, darkmode=true
+)
+```
+:::
+:::
+::: {.column width="60%"}
+```{julia}
+rigid_panel(MotionList(m_t, m_r))
+```
+:::
+::::
+
+:::::
+
+::: {.slide-reference}
+[Villacorta-Aylagas et al., *MRM* (2026)](https://doi.org/10.1002/mrm.70145)
+:::
+
+# `Path` simulates Brownian diffusion in PGSE {#pgse-brownian .lesson}
+
+::::: {.pgse-grid}
+:::: {}
+<div class="figure-label" style="font-size: 19px;">Brownian <code>Path</code> phantom</div>
+
+```{julia}
+p_brown = plot_phantom_map(pgse_data.obj_free, :ρ; time_samples=16, darkmode=true, height=420)
+init_f = 12
+for (idx, tr) in enumerate(p_brown.data)
+    tr[:visible] = (idx == init_f)
+end
+p_brown.layout[:sliders][1][:active] = init_f - 1
+p_brown.layout.paper_bgcolor = "rgba(0,0,0,0)"
+p_brown.layout.margin = attr(l=42, r=42, t=26, b=18)
+p_brown.config = bios_config()
+p_brown
+```
+::::
+:::: {}
+<div class="figure-label" style="font-size: 19px;">Slice-selective PGSE (b = 1000 s/mm²)</div>
+
+```{julia}
+p_pgse = clean_seq_plot(pgse_data.seq_pgse_demo; height=360, font_size=13, margin=attr(l=46, r=8, t=24, b=44))
+style_seq_axes!(p_pgse)
+p_pgse
+```
+::::
+:::: {}
+::: {.figure-label style="font-size: 21px; padding-left: 44px;"}
+$E(b) = \mathrm{e}^{-b D}$
+:::
+
+```{julia}
+bios_plot([
+    scatter(x=pgse_data.b_dense, y=pgse_data.th_free, mode="lines", name="D = 2.0×10⁻³",
+        line=attr(color=BIOS_COLORS.blue, width=2.5, dash="dot")),
+    scatter(x=pgse_data.b_vals, y=pgse_data.sig_free, mode="markers", name="Free (sim)",
+        marker=attr(color=BIOS_COLORS.blue, size=10)),
+    scatter(x=pgse_data.b_dense, y=pgse_data.th_rest, mode="lines", name="D = 0.7×10⁻³",
+        line=attr(color=BIOS_COLORS.orange, width=2.5, dash="dot")),
+    scatter(x=pgse_data.b_vals, y=pgse_data.sig_rest, mode="markers", name="Restricted (sim)",
+        marker=attr(color=BIOS_COLORS.orange, size=10, symbol="square")),
+]; height=360, font_size=14, margin=attr(l=52, r=8, t=24, b=46),
+    legend=attr(x=0.98, xanchor="right", y=0.97, yanchor="top", bgcolor="rgba(255,255,255,0.86)", font=attr(size=12)),
+    xaxis=bios_axis(title=attr(text="b-value (s/mm²)"), range=[-50, 1600]),
+    yaxis=bios_axis(title=attr(text="E(b)"), range=[0, 1.06]))
+```
+::::
+:::::
+
+::: {.code-bar style="margin: 8px 0 0;"}
+```julia
+Δr = sqrt(2 * D * Δt) # 3D Brownian random walk
+dx = cumsum([zeros(Nspins) Δr .* randn(rng, Nspins, Nt - 1)]; dims=2)
+obj.motion = KomaMRI.path(dx, dy, dz, TimeRange(0.0, T))
+```
+:::
+
+::: {.slide-reference}
+[Stejskal &amp; Tanner, *J Chem Phys* (1965)](https://doi.org/10.1063/1.1695690)
+:::
+
+# `FlowPath` models spin inflow and outflow {#koma-flowpath .lesson}
+
+:::: {.columns .v-center}
+::: {.column .clean-list width="42%"}
+- Extends `Path` with a `spin_reset` mask for open boundaries
+- Exiting spins re-enter at the inlet with <span style="white-space: nowrap;">$\boldsymbol{M} = [0, 0, M_0]^{\top}$</span>
+
+::: {.code-bar style="margin-top: 14px;"}
+```julia
+obj.motion = flowpath(
+    dx, dy, dz,
+    spin_reset, # true when spin re-enters
+    TimeRange(0.0, T),
+)
+plot_phantom_map(
+    obj, :vx; time_samples=Nt, darkmode=true
+)
+```
+:::
+:::
+::: {.column width="58%"}
+```{julia}
+# 2D horizontal vessel: stationary wall (vx = 0) + laminar blood flow along +x with inlet spin_reset
+# Column spacing Δx = 1.0 cm and Δx_max = vmax*dt = 0.32 cm (< 0.5*Δx) avoids temporal aliasing so parabolic motion is clear
+let
+    R = 0.018; L = 0.080; T_f = 0.040; Nt = 11; vmax = 0.80
+    xs_v = collect(range(-L/2, L/2; length=9)[1:end-1] .+ L / 16)
+    ys_v = collect(range(-0.024, 0.024; length=25))
+    px, py, t1v, vxv = Float64[], Float64[], Float64[], Float64[]
+    for y in ys_v, x in xs_v
+        r = abs(y)
+        push!(px, x); push!(py, y)
+        if r < R
+            push!(t1v, 1.9); push!(vxv, vmax * (1 - (r / R)^2))
+        else
+            push!(t1v, 0.9); push!(vxv, 0.0)
+        end
+    end
+    n = length(px); ts = collect(range(0.0, T_f; length=Nt))
+    dx = zeros(n, Nt); sreset = falses(n, Nt)
+    for i in 1:n
+        vxv[i] == 0 && continue
+        prev_x = px[i]
+        for k in 1:Nt
+            x_cur = mod(px[i] + vxv[i] * ts[k] + L/2, L) - L/2
+            dx[i, k] = x_cur - px[i]
+            k > 1 && x_cur < prev_x && (sreset[i, k] = true)
+            prev_x = x_cur
+        end
+    end
+    obj_flow = Phantom(; name="Laminar vessel", x=px, y=py, T1=t1v, T2=fill(0.15, n),
+        motion=KomaMRI.flowpath(dx, zeros(n, Nt), zeros(n, Nt), sreset, TimeRange(0.0, T_f)))
+    p_flow = plot_phantom_map(obj_flow, :vx; time_samples=Nt, darkmode=true, height=505)
+    # Open on frame 3 (t = 8 ms) so parabolic shear, Exit (magenta), and Re-entry (cyan) are all visible immediately
+    init_frame = 3
+    traces_per_frame = length(p_flow.data) ÷ Nt
+    for (idx, tr) in enumerate(p_flow.data)
+        tr[:visible] = (cld(idx, traces_per_frame) == init_frame)
+    end
+    p_flow.layout[:sliders][1][:active] = init_frame - 1
+    p_flow.layout.paper_bgcolor = "rgba(0,0,0,0)"
+    p_flow.layout.margin = attr(l=28, r=70, t=54, b=28)
+    p_flow.config = bios_config()
+    p_flow
+end
+```
+:::
+::::
+
+::: {.slide-reference}
+[Villacorta-Aylagas et al., *MRM* (2026)](https://doi.org/10.1002/mrm.70145)
+:::
+
+# Bipolar $M_1$ gradients encode velocity in phase {#phase-contrast .lesson}
+
+::: {.equation style="font-size: 25px; margin: 0 0 4px;"}
+$$\Delta\phi(\boldsymbol{x}) = \gamma\,\Delta\boldsymbol{M}_1 \cdot \boldsymbol{v}(\boldsymbol{x}), \qquad \mathrm{VENC} = \frac{\pi}{\gamma\,\|\Delta\boldsymbol{M}_1\|}$$
+:::
+
+:::: {.columns style="align-items: flex-start;"}
+::: {.column width="48%"}
+<div id="pc-seq" style="height: 278px;"></div>
+:::
+::: {.column width="52%"}
+<div id="pc-profile" style="height: 304px;"></div>
+:::
+::::
+
+```{=html}
+<div id="pc-control" class="control show-steps" style="height: 98px; max-width: 720px; margin: -4px auto 4px;"></div>
+```
+
+::: {.code-bar style="margin: 4px 0 0;"}
+```julia
+dz = hcat(zeros(Nr), vz .* T) # laminar flow along z: vz(r) = vmax * (1 - (r/R)^2)
+obj.motion = flowpath(zeros(Nr, 2), zeros(Nr, 2), dz, falses(Nr, 2), TimeRange(0.0, T))
+```
+:::
+
+::: {.slide-reference}
+[Moran, *Magn Reson Imaging* (1982)](https://doi.org/10.1016/0730-725x(82)90170-9)
+:::
+
+# MRISimTracks: CFD-based particle tracks {#flowpath-4dflow .lesson}
+
+::: {.flow-gallery}
+::: {}
+::: {.figure-label style="font-size: 20px;"}
+Aorta
+:::
+
+![](figures/aortic-flow.gif){fig-alt="Particles flowing through the aortic arch and branches"}
+:::
+::: {}
+::: {.figure-label style="font-size: 20px;"}
+U-bend
+:::
+
+![](figures/u-bend-flow.gif){fig-alt="Particles flowing through a U-shaped vessel"}
+:::
+::: {}
+::: {.figure-label style="font-size: 20px;"}
+Brain vessels
+:::
+
+![](figures/brain-vessel-flow.gif){fig-alt="Particles moving through a curved cerebral vessel"}
+:::
+:::
+
+::: {.slide-reference}
+[McGrath, *MRSimTracks* (2026)](https://github.com/mcgrathcm/MRSimTracks) · [McGrath &amp; Castillo-Passi, *Zenodo* (2026)](https://doi.org/10.5281/zenodo.24288115)
+:::
+
+# Whole-heart simulation combines wall motion and blood flow {#koma-whole-heart .lesson}
+
+:::: {.heart-layout}
+::: {.heart-left}
+::: {.figure-label}
+Blood flow &amp; wall motion
+:::
+
+![](figures/whole-heart-wall-flow.gif){fig-alt="Short- and long-axis views of blood flow and moving heart walls"}
+:::
+::: {.heart-right}
+::: {.heart-right-top}
+::: {}
+::: {.figure-label}
+Myocardial tagging
+:::
+
+![](figures/whole-heart-tagging.gif){fig-alt="Tagged myocardium deforming over the cardiac cycle"}
+:::
+::: {}
+::: {.figure-label}
+2D cine
+:::
+
+![](figures/whole-heart-2d-cine.gif){fig-alt="Short-axis simulated cardiac 2D cine"}
+:::
+:::
+::: {.heart-right-bot}
+::: {.figure-label}
+2D cine (myocardium only)
+:::
+
+![](figures/whole-heart-separated-tissues.gif){fig-alt="Side-by-side magnitude and phase 2D cine of myocardium over the cardiac cycle"}
+:::
+:::
+::::
+
+::: {.slide-reference}
+[Villacorta-Aylagas et al., *MRM* (2026)](https://doi.org/10.1002/mrm.70145) · CFD model by Aaron Brown, [Marsden Lab](https://cbcl.stanford.edu/) (Stanford)
+:::
+
+# One sequence per parameter takes too long.<br>Can we map multiple properties at once? {#transition-mrf .center .transition-slide}
+
+# Magnetic resonance fingerprinting (MRF) takes advantage of transients {#mrf-schedule .lesson}
+
+:::: {.columns .v-center}
+::: {.column width="50%"}
+```{julia}
+p_mrf = plot_seq(mrf_res.seq_2d; slider=true, show_rf_frame=false, height=480)
+for tr in p_mrf.data
+    get(tr, :name, "") == "|B1|_AM" && (tr.name = "B₁")
+    get(tr, :visible, true) == "legendonly" && (tr.showlegend = false)
+end
+p_mrf.layout.xaxis[:range] = [0.0, 100.0]
+p_mrf.layout.paper_bgcolor = "rgba(0,0,0,0)"
+p_mrf.layout.updatemenus = []
+p_mrf.layout.xaxis[:automargin] = true
+p_mrf.layout.yaxis[:automargin] = true
+p_mrf.layout.margin = attr(l=52, r=10, t=24, b=36)
+p_mrf.config = bios_config()
+p_mrf
+```
+:::
+::: {.column width="50%"}
+::: {.code-bar}
+```julia
+dict_obj = Phantom(; x=zeros(Ndict), T1=dt1, T2=dt2)
+D = simulate(dict_obj, seq_mrf_1d, sys;
+    sim_params=Dict("sim_method" => BlochDict())
+) # will move BlochDict to Bloch (just a different signal reduction)
+```
+:::
+
+```{=html}
+<div id="mrf-dict-chart" style="height: 385px;"></div>
+```
+:::
+::::
+
+::: {.slide-reference}
+[Ma et al., *Nature* (2013)](https://doi.org/10.1038/nature11971)
+:::
+
+# Dictionary matching recovers $T_1$ and $T_2$ {#mrf-recon .lesson}
+
+:::: {.mrf-recon-grid}
+::: {.mrf-left}
+::: {.equation}
+$$\max_{i \in \{1,\dots,N_d\}}\;\frac{\left|\boldsymbol{d}_i^{\mathrm{H}}\,\boldsymbol{s}\right|}{\|\boldsymbol{d}_i\|_2\,\|\boldsymbol{s}\|_2}$$
+:::
+
+```{=html}
+<div id="mrf-shot-chart"></div>
+<div id="mrf-shot-control" class="control"></div>
+```
+:::
+
+```{=html}
+<div class="mrf-maps-2x2">
+  <div><div class="figure-label">GT T₁</div><div id="mrf-t1-gt" class="map-plain"></div></div>
+  <div><div class="figure-label map-label">MRF T₁</div><div id="mrf-t1-est" class="map-cb"></div></div>
+  <div><div class="figure-label">GT T₂</div><div id="mrf-t2-gt" class="map-plain"></div></div>
+  <div><div class="figure-label map-label">MRF T₂</div><div id="mrf-t2-est" class="map-cb"></div></div>
+</div>
+```
+::::
+
+::: {.slide-reference}
+[Ma et al., *Nature* (2013)](https://doi.org/10.1038/nature11971) · [McGivney et al., *IEEE TMI* (2014)](https://doi.org/10.1109/TMI.2014.2337321)
+:::
+
+# Scanner laboratory: Test your 4× sequence {#lab9 .lesson}
+
+:::: {.columns .lab-columns}
+::: {.column width="38%"}
+- Today, 10:30–11:50 a.m. at the Cima.X scanner (Lucas Center).
+- Your `4x_gre.seq` and compiled OpenRecon `recon.jl` are already ready on the scanner.
+- Acquire ACR phantom data and compare simulated vs. scanner 4× inline reconstructions (SOS and regularized).
+- Submit the PDF report with your design justifications and course reflection.
+:::
+::: {.column width="62%"}
+```{=html}
+<iframe class="activity-frame" data-external="1" data-src="../../lab/9/activity9.html" title="Activity 9: Test a 4× accelerated 2D sequence using regularized reconstruction"></iframe>
+```
+:::
+::::
+
+# Three weeks: from simulation to scanner {#course-wrapup .lesson}
+
+:::: {.columns .v-center}
+::: {.column .wrapup-list width="42%"}
+- **Week 1**
+  - AI agents
+  - KomaMRI
+  - Spatial RF excitation (1D and 2D)
+- **Week 2**
+  - k-space sampling strategies (Cartesian and non-uniform)
+  - Steady state and k-space weighting
+  - Inline reconstruction (OpenRecon)
+- **Week 3**
+  - Rapid GRE and spoiled sequence simulation
+  - Multi-coil simulation: SENSE and Compressed Sensing
+  - Quantitative MRI
+  - Full pipeline: Sequence design → simulation → reconstruction → scanner
+:::
+::: {.column .wrapup-diagrams width="58%"}
+![](../1/figures/koma-inputs-outputs.svg){style="width: 565px; max-width: 100%; height: auto; margin: 0 auto; display: block;" fig-alt="KomaMRI inputs and outputs: Pulseq, Phantom, Scanner to MRD"}
+<div style="font-size: 18px; color: #495057; text-align: center; margin: -12px 0 4px;">Open-source end-to-end pipeline</div>
+![](../6/figures/pulse-sequence-workflow.svg){style="width: 495px; max-width: 100%; height: auto; margin: 0 auto; display: block;" fig-alt="BIOS 214 iterative pulse sequence design workflow"}
+<div style="font-size: 18px; color: #495057; text-align: center; margin: -12px 0 0;">Agentic simulation for MRI sequence design closes the loop!</div>
+:::
+::::
+
+# 🚨 Course alert! EE369B (Winter 2027) {#ee369b .lesson}
+
+::: {.figure-centered}
+![](figures/ee369b-flyer.jpg){height=565px fig-alt="EE369B Winter 2027 Medical Imaging Systems II flyer with Brian Hargreaves and Kawin Setsompop"}
+:::
+
+# Questions? {#questions .center}
+
+```{=html}
+<div class="closing-row">
+  <img src="figures/questions-droplet.png" style="height: 180px; width: auto;" alt="BIOS 214 water-drop mascot asking Questions?">
+  <div class="koma-qr-box">
+    <img class="koma-logo" src="../1/figures/koma-logo.svg" alt="KomaMRI">
+    <img class="qr-img" src="figures/komamri-qr.png" alt="QR code to star KomaMRI.jl on GitHub">
+    <div class="star-cta">⭐ Star KomaMRI on GitHub! ⭐</div>
+    <a href="https://github.com/JuliaHealth/KomaMRI.jl" target="_blank" rel="noopener">github.com/JuliaHealth/KomaMRI.jl</a>
+  </div>
+</div>
+```
+
+```{julia}
+plotly_loader_html()
+```
+```{julia}
+embed_json("l9-recap-data", recap_data)
+```
+```{julia}
+embed_json("l9-megre-wins", megre_echo_windows)
+```
+```{julia}
+embed_json("l9-spoiler-data", spoiler_data)
+```
+```{julia}
+embed_json("l9-dummy-data", dummy_data)
+```
+```{julia}
+embed_json("l9-cs-data", cs_data)
+```
+```{julia}
+embed_json("l9-t1-data", t1_data)
+```
+```{julia}
+embed_json("l9-megre-data", megre_data)
+```
+```{julia}
+embed_json("l9-pc-data", pc_data)
+```
+```{julia}
+embed_json("l9-mrf-data", mrf_data)
+```
+
+```{=html}
+<script>
+BIOS214.onReady(async Plotly => {
+  const {C, config, axis, imageAxis, baseLayout, standaloneSlider, onSlide} = BIOS214;
+  const readJSON = id => JSON.parse(document.getElementById(id).textContent);
+  const GRAY = [[0, '#000000'], [1, '#ffffff']];
+
+  const imgLayout = (extra = {}) => ({
+    font: {size: 16, color: C.ink},
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    margin: {l: 2, r: 2, t: 2, b: 2},
+    xaxis: {...imageAxis, scaleanchor: 'y', scaleratio: 1},
+    yaxis: {...imageAxis},
+    ...extra
+  });
+  const mapLayout = (extra = {}) => ({
+    font: {size: 15, color: C.ink},
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: '#000000',
+    margin: {l: 2, r: 58, t: 2, b: 2},
+    xaxis: {...imageAxis, scaleanchor: 'y', scaleratio: 1},
+    yaxis: {...imageAxis},
+    ...extra
+  });
+
+  // ---- Slide 2: Multi-coil 16-coil slider + 4x SENSE & 4x CS recap ----
+  onSlide('recap-multicoil', async () => {
+    const D = readJSON('l9-recap-data');
+    [['recap-sense-in', D.sense_in], ['recap-sense-out', D.sense_out],
+     ['recap-cs-in', D.cs_in], ['recap-cs-out', D.cs_out]].forEach(([id, z]) => {
+      const N = z.length;
+      Plotly.react(id, [{
+        type: 'heatmap', z, colorscale: GRAY, zmin: 0, zmax: 1, showscale: false, hoverinfo: 'skip'
+      }], imgLayout({
+        width: 192, height: 192, margin: {l: 2, r: 2, t: 2, b: 2, autoexpand: false},
+        xaxis: {...imageAxis, range: [-0.5, N - 0.5], autorange: false, fixedrange: true},
+        yaxis: {...imageAxis, range: [-0.5, N - 0.5], autorange: false, fixedrange: true}
+      }), config);
+    });
+    const Nc = D.coils[0].length;
+    const drawCoil = c => {
+      Plotly.react('recap-coil-img', [{
+        type: 'heatmap', z: D.coils[c - 1], colorscale: GRAY, zmin: 0, zmax: 1, showscale: false, hoverinfo: 'skip'
+      }], imgLayout({
+        width: 248, height: 248, margin: {l: 2, r: 2, t: 2, b: 2, autoexpand: false},
+        xaxis: {...imageAxis, range: [-0.5, Nc - 0.5], autorange: false, fixedrange: true},
+        yaxis: {...imageAxis, range: [-0.5, Nc - 0.5], autorange: false, fixedrange: true}
+      }), config);
+    };
+    const coilNums = Array.from({length: D.coils.length}, (_, i) => i + 1);
+    await standaloneSlider(Plotly, 'recap-coil-ctrl', coilNums, 'Coil: ', c => String(c), drawCoil);
+  });
+
+  // ---- Slide 3: coil_reference spoiler spin count pitfall ----
+  onSlide('pitfall-spoilers', async () => {
+    const D = readJSON('l9-spoiler-data');
+    Plotly.react('spoiler-gt', [{
+      type: 'heatmap', z: D.gt_c1, colorscale: 'Viridis', zmin: 0, zmax: 1, showscale: false,
+      hovertemplate: 'S₁ = %{z:.2f}<extra></extra>'
+    }], imgLayout(), config);
+    const draw = c => {
+      Plotly.react('spoiler-sos', [{
+        type: 'heatmap', z: c.sos, colorscale: GRAY, zmin: 0, zmax: 1, showscale: false,
+        hovertemplate: 'SOS = %{z:.2f}<extra></extra>'
+      }], imgLayout(), config);
+      Plotly.react('spoiler-c1', [{
+        type: 'heatmap', z: c.c1, colorscale: 'Viridis', zmin: 0, zmax: 1, showscale: false,
+        hovertemplate: 'Est S₁ = %{z:.2f}<extra></extra>'
+      }], imgLayout(), config);
+    };
+    await standaloneSlider(Plotly, 'spoiler-control', D.cases, 'Intra-voxel spins (nx, nz): ', c => c.label, draw);
+  });
+
+  // ---- Slide 3: Steady-state dummy shots ----
+  onSlide('pitfall-dummies', async () => {
+    const D = readJSON('l9-dummy-data');
+    const ymax = Math.max(2.4, D.ymax || 2.8);
+    const nMax = D.tr[D.tr.length - 1];
+    const draw = c => {
+      const nd = c.nd, nAcq = D.n_acq;
+      Plotly.react('dummy-curve', [
+        {x: D.tr, y: D.sig, mode: 'lines', name: 'Signal |M<sub>xy</sub>|', line: {color: C.blue, width: 3}},
+        {x: [1, nMax], y: [1, 1], mode: 'lines', name: 'RF-spoiled steady state signal (Ernst)', line: {color: C.gray, width: 2, dash: 'dash'}}
+      ], baseLayout({
+        height: 360, margin: {l: 64, r: 20, t: 48, b: 54},
+        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.03, yanchor: 'bottom', font: {size: 14}},
+        xaxis: {...axis, title: {text: 'TR index'}, range: [1, nMax]},
+        yaxis: {...axis, title: {text: 'Relative signal'}, range: [0, ymax]},
+        shapes: [
+          {type: 'rect', x0: 1, x1: Math.max(1, nd), y0: 0, y1: ymax, fillcolor: 'rgba(137,147,156,0.18)', line: {width: 0}, layer: 'below'},
+          {type: 'rect', x0: nd + 1, x1: nd + nAcq, y0: 0, y1: ymax, fillcolor: 'rgba(42,127,184,0.16)', line: {color: C.blue, width: 1.5, dash: 'dot'}, layer: 'below'}
+        ],
+        annotations: [
+          ...(nd >= 10 ? [{x: nd / 2, y: ymax * 0.92, text: 'Dummy', showarrow: false, font: {size: 16, color: C.gray}}] : []),
+          {x: nd + nAcq / 2, y: ymax * 0.92, text: 'Acq', showarrow: false, font: {size: 16, color: C.blue}}
+        ]
+      }), config);
+
+      Plotly.react('dummy-kspace', [
+        {x: D.pe, y: c.kprof, mode: 'lines', name: 'k-space weighting', line: {color: C.orange, width: 3}},
+        {x: [-32, 31], y: [1, 1], mode: 'lines', name: 'Flat steady state', line: {color: C.gray, width: 2, dash: 'dash'}}
+      ], baseLayout({
+        height: 360, margin: {l: 64, r: 20, t: 48, b: 54},
+        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.03, yanchor: 'bottom', font: {size: 15}},
+        xaxis: {...axis, title: {text: 'Phase-encode k<sub>y</sub>'}, range: [-32, 31]},
+        yaxis: {...axis, title: {text: 'Relative weight'}, range: [0, ymax]}
+      }), config);
+    };
+    await standaloneSlider(Plotly, 'dummy-control', D.cases, 'Dummy shots: ', c => String(c.nd), draw);
+  });
+
+  // ---- Slide 5: CS pitfall Wavelet vs TV vs L2 ----
+  onSlide('pitfall-cs', () => {
+    const D = readJSON('l9-cs-data');
+    [['cs-wav', D.wav], ['cs-tv', D.tv], ['cs-l2', D.l2]].forEach(([id, z]) => {
+      Plotly.react(id, [{
+        type: 'heatmap', z, colorscale: GRAY, zmin: 0, zmax: 1, showscale: false, hoverinfo: 'skip'
+      }], imgLayout(), config);
+    });
+  });
+
+  // ---- Slide 7: Contrast-weighted -> Quantitative MRI (exact 260x260 brain scale on all 3) ----
+  onSlide('qualitative-vs-quantitative', () => {
+    const T1D = readJSON('l9-t1-data');
+    const MRF = readJSON('l9-mrf-data');
+    const Nq = MRF.t1_gt.length;
+    const lockedAxes = {
+      xaxis: {...imageAxis, range: [-0.5, Nq - 0.5], autorange: false, fixedrange: true},
+      yaxis: {...imageAxis, range: [-0.5, Nq - 0.5], autorange: false, fixedrange: true}
+    };
+    Plotly.react('qmri-qual', [{
+      type: 'heatmap', z: T1D.snaps[3].img, colorscale: GRAY, zmin: 0, zmax: 1, showscale: false, hoverinfo: 'skip'
+    }], imgLayout({margin: {l: 2, r: 2, t: 2, b: 2, autoexpand: false}, ...lockedAxes}), config);
+    Plotly.react('qmri-t1', [{
+      type: 'heatmap', z: MRF.t1_gt, colorscale: MRF.lipari, zmin: 0, zmax: 2600,
+      colorbar: {x: 1.02, xpad: 4, thickness: 14, len: 0.94, ticksuffix: ' ms', tickfont: {size: 13}},
+      hovertemplate: 'T₁ = %{z:.0f} ms<extra></extra>'
+    }], mapLayout({margin: {l: 2, r: 90, t: 2, b: 2, autoexpand: false}, ...lockedAxes}), config);
+    Plotly.react('qmri-t2', [{
+      type: 'heatmap', z: MRF.t2_gt, colorscale: MRF.navia, zmin: 0, zmax: 340,
+      colorbar: {x: 1.02, xpad: 4, thickness: 14, len: 0.94, ticksuffix: ' ms', tickfont: {size: 13}},
+      hovertemplate: 'T₂ = %{z:.0f} ms<extra></extra>'
+    }], mapLayout({margin: {l: 2, r: 90, t: 2, b: 2, autoexpand: false}, ...lockedAxes}), config);
+  });
+
+  // ---- Slide 8: Inversion recovery T1 mapping (plot area matches 818px image row, color-coded TIs) ----
+  onSlide('ideal-t1', () => {
+    const D = readJSON('l9-t1-data');
+    const cols = [C.blue, C.orange, C.purple];
+    const traces = D.ideal_mz.map((y, j) => ({
+      x: D.ti_ms, y: y.map(Math.abs), mode: 'lines', name: D.names[j], line: {color: cols[j], width: 3}
+    }));
+    const sampleTIs = [150, 400, 600, 1800];
+    const tiCols = ['#238b59', '#c6a400', '#db4654', '#17a2b8'];
+    Plotly.react('ideal-t1-curve', traces, baseLayout({
+      height: 245, margin: {l: 70, r: 70, t: 38, b: 64},
+      legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.03, yanchor: 'bottom', font: {size: 16}},
+      xaxis: {...axis, automargin: false, title: {text: 'Inversion time TI (ms)', standoff: 16}, range: [0, 3050]},
+      yaxis: {...axis, automargin: false, title: {text: '|M<sub>z</sub>(TI)|', standoff: 10}, range: [0, 1.05]},
+      shapes: sampleTIs.map((t, i) => ({type: 'line', x0: t, x1: t, y0: 0, y1: 1.05, line: {color: tiCols[i], width: 2.2, dash: 'dash'}}))
+    }), config);
+    D.snaps.forEach((s, i) => {
+      Plotly.react('t1-snap-' + i, [{
+        type: 'heatmap', z: s.img, colorscale: GRAY, zmin: 0, zmax: 1, showscale: false, hoverinfo: 'skip'
+      }], imgLayout({margin: {l: 0, r: 0, t: 0, b: 0}, plot_bgcolor: '#000000'}), config);
+    });
+  });
+
+  // ---- Slide 11: Look-Locker (shared time axis, explicit T1* fit + linked tissue legendgroups) ----
+  onSlide('look-locker', async () => {
+    const D = readJSON('l9-t1-data');
+    const cols = [C.blue, C.orange, C.purple];
+    const tLabels = ['WM', 'GM', 'CSF'];
+    const t1True = [800, 1350, 2500];
+    const seqNames = ['Gx', 'Gy', 'Gz', 'B₁', 'ADC'];
+    const seqTraces = D.ll_wave.data
+      .filter(tr => seqNames.includes(tr.name))
+      .map(tr => ({...tr, xaxis: 'x', yaxis: 'y2', legend: 'legend2'}));
+    const burstShapes = D.bursts.map(([x0, x1]) => ({
+      type: 'rect', xref: 'x', yref: 'y', x0, x1, y0: 0, y1: 1.05,
+      fillcolor: 'rgba(137,147,156,0.16)', line: {width: 0}, layer: 'below'
+    }));
+    const hidden = [false, false, false];
+    let boundClick = false;
+    const draw = c => {
+      const gd = document.getElementById('ll-combined');
+      if (gd && gd.data) {
+        for (let j = 0; j < 3; j++) {
+          const found = gd.data.find(tr => tr.legendgroup === 'tissue-' + j && tr.showlegend);
+          if (found) hidden[j] = (found.visible === 'legendonly');
+        }
+      }
+      const trs = [...seqTraces];
+      for (let j = 0; j < 3; j++) {
+        const vis = hidden[j] ? 'legendonly' : true;
+        const grp = 'tissue-' + j;
+        trs.push({
+          x: D.ti_ms, y: D.ideal_mz[j].map(Math.abs), xaxis: 'x', yaxis: 'y', mode: 'lines',
+          showlegend: false, legendgroup: grp, visible: vis,
+          line: {color: cols[j], width: 1.8, dash: 'dash'},
+          hovertemplate: `${tLabels[j]} ideal T₁=${t1True[j]} ms<br>t=%{x:.0f} ms: %{y:.2f}<extra></extra>`
+        });
+        trs.push({
+          x: D.ll_t_ms, y: c.mz[j].map(Math.abs), xaxis: 'x', yaxis: 'y', mode: 'lines',
+          showlegend: false, legendgroup: grp, visible: vis, opacity: 0.35,
+          line: {color: cols[j], width: 1.6}, hoverinfo: 'skip'
+        });
+        trs.push({
+          x: D.ti_ms, y: c.fit_mz[j], xaxis: 'x', yaxis: 'y', mode: 'lines',
+          name: `${tLabels[j]} (${t1True[j]} ms)`,
+          legend: 'legend', legendgroup: grp, visible: vis,
+          line: {color: cols[j], width: 3},
+          hovertemplate: `${tLabels[j]} T₁*=${c.t1star_ms[j]} ms fit<br>t=%{x:.0f} ms: %{y:.2f}<extra></extra>`
+        });
+        trs.push({
+          x: D.burst_t, y: c.burst_m[j], xaxis: 'x', yaxis: 'y', mode: 'markers',
+          showlegend: false, legendgroup: grp, visible: vis,
+          marker: {color: cols[j], size: 8, line: {color: '#ffffff', width: 1}},
+          hovertemplate: `${tLabels[j]} burst sample<br>TI=%{x:.0f} ms: %{y:.2f}<extra></extra>`
+        });
+      }
+      Plotly.react('ll-combined', trs, baseLayout({
+        height: 365, font: {size: 14, color: C.ink}, margin: {l: 72, r: 16, t: 32, b: 46},
+        legend2: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.02, yanchor: 'bottom', font: {size: 13}},
+        legend:  {orientation: 'h', x: 0.5, xanchor: 'center', y: 0.58, yanchor: 'bottom', font: {size: 13.5}, groupclick: 'togglegroup'},
+        xaxis:  {...axis, title: {text: 'Time after adiabatic inversion (ms)'}, range: [0, 3050], anchor: 'y'},
+        yaxis:  {...axis, title: {text: '|M<sub>z</sub>(t)|'}, range: [0, 1.08], domain: [0.0, 0.55]},
+        yaxis2: {...axis, domain: [0.70, 1.0], anchor: 'x'},
+        shapes: burstShapes,
+        annotations: [{
+          xref: 'paper', yref: 'y', x: 0.99, y: 0.04, xanchor: 'right', yanchor: 'bottom',
+          text: 'Dashed: ideal T₁ · Solid + dots: T₁* fit',
+          showarrow: false, font: {size: 12.5, color: '#495057'}, bgcolor: 'rgba(255,255,255,0.88)'
+        }]
+      }), config);
+    };
+    await standaloneSlider(Plotly, 'll-control', D.ll, 'Readout flip angle α: ', c => c.alpha + '°', draw);
+  });
+
+  // ---- Slide 14: Multi-echo GRE T2* and B0 (exact square scale, black background) ----
+  onSlide('megre-t2star', async () => {
+    const D = readJSON('l9-megre-data');
+    const Nm = D.t2s_fit.length;
+    const lockedAxes = {
+      xaxis: {...imageAxis, range: [-0.5, Nm - 0.5], autorange: false, fixedrange: true},
+      yaxis: {...imageAxis, range: [-0.5, Nm - 0.5], autorange: false, fixedrange: true}
+    };
+    Plotly.react('megre-t2s', [{
+      type: 'heatmap', z: D.t2s_fit, colorscale: D.navia, zmin: 0, zmax: 85,
+      colorbar: {x: 1.02, xpad: 4, thickness: 12, len: 0.94, ticksuffix: ' ms', tickfont: {size: 12}},
+      hovertemplate: 'T₂* = %{z:.1f} ms<extra></extra>'
+    }], mapLayout({margin: {l: 2, r: 74, t: 2, b: 2, autoexpand: false}, ...lockedAxes}), config);
+    Plotly.react('megre-b0', [{
+      type: 'heatmap', z: D.b0_est, colorscale: 'RdBu', reversescale: true, zmin: -30, zmax: 30,
+      colorbar: {x: 1.02, xpad: 4, thickness: 12, len: 0.94, ticksuffix: ' Hz', tickfont: {size: 12}},
+      hovertemplate: 'ΔB₀ = %{z:.1f} Hz<extra></extra>'
+    }], mapLayout({plot_bgcolor: '#000000', margin: {l: 2, r: 74, t: 2, b: 2, autoexpand: false}, ...lockedAxes}), config);
+
+    const wins = readJSON('l9-megre-wins');
+    const idxs = D.te_ms.map((_, i) => i);
+    const draw = i => {
+      Plotly.react('megre-mag', [{
+        type: 'heatmap', z: D.echo_imgs[i], colorscale: GRAY, zmin: 0, zmax: 1, showscale: false,
+        hoverinfo: 'skip'
+      }], imgLayout({margin: {l: 2, r: 2, t: 2, b: 2, autoexpand: false}, ...lockedAxes}), config);
+      const seqEl = document.querySelector('#megre-seq-wrap .js-plotly-plot');
+      if (seqEl && wins && wins[i]) {
+        const [x0, xc, x1] = wins[i];
+        Plotly.relayout(seqEl, {
+          shapes: [
+            {type: 'rect', xref: 'x', yref: 'paper', x0, x1, y0: 0, y1: 1, fillcolor: 'rgba(42,127,184,0.16)', line: {width: 0}, layer: 'below'},
+            {type: 'line', xref: 'x', yref: 'paper', x0: xc, x1: xc, y0: 0, y1: 1, line: {color: C.blue, width: 2.2, dash: 'dash'}}
+          ],
+          annotations: [
+            {xref: 'x', yref: 'paper', x: xc, y: 0.99, yanchor: 'top', text: `TE${i + 1}`, showarrow: false, font: {size: 13, color: C.blue}, bgcolor: 'rgba(255,255,255,0.82)'}
+          ]
+        });
+      }
+    };
+    await standaloneSlider(Plotly, 'megre-control', idxs, 'Echo time TE (ms): ', i => D.te_ms[i].toFixed(1), draw);
+  });
+
+  // ---- Slide 20: Phase-Contrast VENC slider (updates BOTH sequence and velocity profile!) ----
+  onSlide('phase-contrast', async () => {
+    const D = readJSON('l9-pc-data');
+    const seqNames = ['Gx', 'Gy', 'Gz', 'B₁', 'ADC'];
+    const draw = c => {
+      const seqTraces = c.wave.data.filter(tr => seqNames.includes(tr.name));
+      Plotly.react('pc-seq', seqTraces, baseLayout({
+        height: 278, font: {size: 14, color: C.ink}, margin: {l: 48, r: 10, t: 32, b: 30, autoexpand: false},
+        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.02, yanchor: 'bottom', font: {size: 13}},
+        xaxis: {...axis, automargin: false, ticksuffix: ' ms', range: [0, D.max_t_ms]},
+        yaxis: {...axis, automargin: false, range: [-68, 68]}
+      }), config);
+
+      Plotly.react('pc-profile', [
+        {x: D.r, y: D.v_true, mode: 'lines', name: 'Ground truth', line: {color: C.gray, width: 2.5, dash: 'dash'}},
+        {x: D.r, y: c.v_est, mode: 'lines+markers', name: 'Phase contrast', line: {color: C.blue, width: 3}, marker: {size: 5}},
+        {x: [-1, 1], y: [c.venc, c.venc], mode: 'lines', name: '±VENC', line: {color: C.red, width: 1.8, dash: 'dot'}},
+        {x: [-1, 1], y: [-c.venc, -c.venc], mode: 'lines', showlegend: false, line: {color: C.red, width: 1.8, dash: 'dot'}}
+      ], baseLayout({
+        height: 304, font: {size: 14, color: C.ink}, margin: {l: 76, r: 14, t: 32, b: 56, autoexpand: false},
+        legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.02, yanchor: 'bottom', font: {size: 13.5}},
+        xaxis: {...axis, automargin: false, title: {text: 'Normalized vessel radius r / R', standoff: 12}, range: [-1, 1]},
+        yaxis: {...axis, automargin: false, title: {text: 'Velocity (cm/s)', standoff: 12}, range: [-135, 165]},
+        annotations: c.venc < 110 ? [{x: 0, y: c.v_est[30] - 22, text: 'Velocity aliasing', showarrow: false, font: {size: 16, color: C.red}}] : []
+      }), config);
+    };
+    await standaloneSlider(Plotly, 'pc-control', D.cases.slice().reverse(), 'VENC: ', c => c.venc + ' cm/s', draw);
+  });
+
+  // ---- Slide 25: MRF Dictionary fingerprints (right panel of #mrf-schedule) ----
+  onSlide('mrf-schedule', () => {
+    const D = readJSON('l9-mrf-data');
+    const cols = [C.blue, C.orange, C.purple, C.green, C.red];
+    const trs = D.fingerprints.map((fp, j) => ({
+      x: D.idx, y: fp.sig, mode: 'lines', name: fp.short,
+      hovertemplate: fp.legend + '<br>Shot %{x}: %{y:.2f}<extra></extra>',
+      line: {color: cols[j], width: 2.5}
+    }));
+    Plotly.react('mrf-dict-chart', trs, baseLayout({
+      height: 385, font: {size: 14, color: C.ink}, margin: {l: 58, r: 10, t: 38, b: 50},
+      legend: {orientation: 'h', x: 0.5, xanchor: 'center', y: 1.02, yanchor: 'bottom', font: {size: 12.5}},
+      xaxis: {...axis, title: {text: 'Shot index n'}, range: [1, D.n_shots]},
+      yaxis: {...axis, title: {text: 'Normalized |S<sub>n</sub>|'}, range: [0, 1.06]}
+    }), config);
+  });
+
+  // ---- Slide 27: MRF VD-spiral shots (1..240 consecutive) + Matched T1 & T2 maps ----
+  onSlide('mrf-recon', async () => {
+    const D = readJSON('l9-mrf-data');
+    const N = D.n_pix, stride = N * N;
+    const lockedAxes = {
+      xaxis: {...imageAxis, range: [-0.5, N - 0.5], autorange: false, fixedrange: true},
+      yaxis: {...imageAxis, range: [-0.5, N - 0.5], autorange: false, fixedrange: true}
+    };
+    const plotMap = (id, z, zmax, cscale, showscale) => Plotly.react(id, [{
+      type: 'heatmap', z, colorscale: cscale, zmin: 0, zmax, showscale,
+      ...(showscale ? {colorbar: {x: 1.02, xpad: 4, thickness: 12, len: 0.94, ticksuffix: ' ms', tickfont: {size: 12}}} : {}),
+      hovertemplate: '%{z:.0f} ms<extra></extra>'
+    }], mapLayout({margin: {l: 2, r: showscale ? 92 : 2, t: 2, b: 2, autoexpand: false}, ...lockedAxes}), config);
+    plotMap('mrf-t1-gt',  D.t1_gt,  2600, D.lipari, false);
+    plotMap('mrf-t1-est', D.t1_est, 2600, D.lipari, true);
+    plotMap('mrf-t2-gt',  D.t2_gt,  340,  D.navia,  false);
+    plotMap('mrf-t2-est', D.t2_est, 340,  D.navia,  true);
+
+    const raw = atob(D.shots_b64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const decodeShot = k => {
+      const off = (k - 1) * stride;
+      const z = new Array(N);
+      for (let iy = 0; iy < N; iy++) {
+        const row = new Array(N);
+        const r0 = off + iy * N;
+        for (let ix = 0; ix < N; ix++) row[ix] = bytes[r0 + ix] / 255;
+        z[iy] = row;
+      }
+      return z;
+    };
+
+    const draw = k => {
+      Plotly.react('mrf-shot-chart', [{
+        type: 'heatmap', z: decodeShot(k), colorscale: GRAY, zmin: 0, zmax: 1, showscale: false,
+        hoverinfo: 'skip'
+      }], imgLayout(), config);
+    };
+    const shotNums = Array.from({length: D.n_shots}, (_, i) => i + 1);
+    await standaloneSlider(Plotly, 'mrf-shot-control', shotNums, 'Shot: ', k => String(k), draw);
+  });
+
+  // Resize Plotly plots when switching Quarto panel-tabset tabs
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('.panel-tabset .panel-tabset-tabby a')) return;
+    requestAnimationFrame(() => {
+      document.querySelectorAll('.panel-tabset .js-plotly-plot').forEach(p => {
+        if (p.clientWidth > 0 && p.clientHeight > 0) Plotly.Plots.resize(p);
+      });
+    });
+  });
+});
+</script>
+```
