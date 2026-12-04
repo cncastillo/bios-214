@@ -46,5 +46,11 @@ Design, simulate, and test MRI sequences with Julia, Pluto notebooks, and coding
 
 The HTML activities show saved results. To edit code and run Julia-backed controls, open the `.jl` notebook in Pluto.
 
-> [!WARNING]
-> **Work in progress:** These course materials are under active development and may be incomplete or change.
+## Resources
+
+- [KomaMRI.jl](https://github.com/JuliaHealth/KomaMRI.jl): MRI simulation in Julia.
+- [Pulseq](https://github.com/pulseq/pulseq): Open-source MRI pulse sequence development.
+- [BartIO.jl](https://github.com/MagneticResonanceImaging/BartIO.jl): BART commands and data I/O from Julia.
+- [BART](https://mrirecon.codeberg.page/): Berkeley Advanced Reconstruction Toolbox.
+- [MRIReco.jl](https://github.com/MagneticResonanceImaging/MRIReco.jl): MRI reconstruction in Julia.
+- [OpenReconContainers](https://github.com/mcgrathcm/OpenReconContainers): Docker containers for the course’s OpenRecon reconstructions.
