@@ -17,7 +17,7 @@ jobs:
     if: github.repository == 'cncastillo/bios-214' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
-      - name: Sum lifetime video views and publish Shields endpoint
+      - name: Sum lifetime video views and publish badge files
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
@@ -99,31 +99,57 @@ jobs:
             const path = 'youtube-views.json';
             const repo = context.repo;
             let previous;
+            let parent;
             try {
-              const { data } = await github.rest.repos.getContent({ ...repo, path, ref: branch });
+              const { data: currentBranch } = await github.rest.repos.getBranch({ ...repo, branch });
+              parent = currentBranch.commit;
+              const { data } = await github.rest.repos.getContent({ ...repo, path, ref: parent.sha });
               previous = data;
             } catch (error) {
               if (error.status !== 404) throw error;
             }
+            let unchanged = false;
             if (previous) {
               const oldBadge = JSON.parse(Buffer.from(previous.content, 'base64').toString('utf8'));
-              if (oldBadge.message === badge.message) {
-                core.info(`Unchanged: ${total} lifetime views across ${visibleVideos} videos.`);
-                return;
+              unchanged = oldBadge.message === badge.message;
+              if (unchanged) {
+                try {
+                  await github.rest.repos.getContent({ ...repo, path: 'youtube-views.svg', ref: parent.sha });
+                  core.info(`Unchanged: ${total} lifetime views across ${visibleVideos} videos.`);
+                  return;
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                }
               }
-              await github.rest.repos.createOrUpdateFileContents({
-                ...repo, branch, path, sha: previous.sha,
-                message: `Update lecture views to ${total}`,
-                content: Buffer.from(content).toString('base64'),
-              });
+            }
+
+            // Render once per update; visitors load the saved SVG without contacting Shields.
+            const response = await fetch(
+              `https://img.shields.io/badge/BIOS%20214-${total}%20views-lightgrey.svg?logo=youtube&logoColor=white&labelColor=FF0000`,
+              { signal: AbortSignal.timeout(30000) },
+            );
+            if (!response.ok) throw new Error(`Shields: HTTP ${response.status}; previous badge preserved.`);
+            const svg = await response.text();
+            if (!svg.includes('<svg') || !svg.includes(badge.message)) {
+              throw new Error('Invalid badge image; previous badge preserved.');
+            }
+
+            // Publish JSON and SVG together, preserving other files on the data-only branch.
+            const { data: tree } = await github.rest.git.createTree({
+              ...repo,
+              ...(parent ? { base_tree: parent.commit.tree.sha } : {}),
+              tree: [
+                ...(!unchanged ? [{ path, content }] : []),
+                { path: 'youtube-views.svg', content: svg },
+              ].map(file => ({ ...file, mode: '100644', type: 'blob' })),
+            });
+            const { data: commit } = await github.rest.git.createCommit({
+              ...repo, message: `Update lecture views to ${total}`, tree: tree.sha,
+              parents: parent ? [parent.sha] : [],
+            });
+            if (parent) {
+              await github.rest.git.updateRef({ ...repo, ref: `heads/${branch}`, sha: commit.sha });
             } else {
-              // Bootstrap a data-only branch after the first successful YouTube response.
-              const { data: tree } = await github.rest.git.createTree({
-                ...repo, tree: [{ path, mode: '100644', type: 'blob', content }],
-              });
-              const { data: commit } = await github.rest.git.createCommit({
-                ...repo, message: `Initialize lecture views at ${total}`, tree: tree.sha, parents: [],
-              });
               await github.rest.git.createRef({ ...repo, ref: `refs/heads/${branch}`, sha: commit.sha });
             }
             core.info(`Published ${total} lifetime views across ${visibleVideos} videos.`);
